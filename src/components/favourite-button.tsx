@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Alert, Pressable, StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -27,7 +27,7 @@ export function FavouriteButton({
   compact?: boolean;
   onToggled?: (favourited: boolean) => void;
 }) {
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const client = useQueryClient();
   const [on, setOn] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -70,6 +70,10 @@ export function FavouriteButton({
 
   async function toggle() {
     if (!token) {
+      if (adminToken) {
+        Alert.alert("Customer account", "Favourites are saved on a customer account. This admin session is for prices and orders.");
+        return;
+      }
       router.push({ pathname: "/login", params: { notice: "favourites" } });
       return;
     }

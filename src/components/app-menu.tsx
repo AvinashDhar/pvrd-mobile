@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "@/constants/theme";
@@ -58,7 +58,7 @@ export function AppMenu({ open, onClose }: { open: boolean; onClose: () => void 
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const drawerWidth = Math.min(windowWidth * 0.84, 328);
-  const { token, accountName, signOut } = useSession();
+  const { token, adminToken, adminName, accountName, signOut, setAdminSession } = useSession();
   const client = useQueryClient();
   const [mounted, setMounted] = useState(open);
   const [signingOut, setSigningOut] = useState(false);
@@ -103,7 +103,7 @@ export function AppMenu({ open, onClose }: { open: boolean; onClose: () => void 
 
   function navigateTo(href: string, auth?: boolean) {
     onClose();
-    if (!token && auth) {
+    if (!token && !adminToken && auth) {
       router.push("/login");
       return;
     }
@@ -164,6 +164,20 @@ export function AppMenu({ open, onClose }: { open: boolean; onClose: () => void 
                     ) : null}
                   </View>
                 </Pressable>
+              ) : adminToken ? (
+                <Pressable style={styles.profilePress} onPress={() => navigateTo("/admin")}>
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <Text style={styles.avatarInitial}>{(adminName?.trim().charAt(0) || "A").toUpperCase()}</Text>
+                  </View>
+                  <View style={styles.profileText}>
+                    <Text style={styles.profileName} numberOfLines={1}>
+                      {adminName?.trim() || "Admin"}
+                    </Text>
+                    <Text style={styles.profileSub} numberOfLines={1}>
+                      Admin session · prices visible
+                    </Text>
+                  </View>
+                </Pressable>
               ) : (
                 <View style={styles.profilePress}>
                   <Image source={require("@/assets/images/logo.png")} style={styles.guestLogo} contentFit="contain" />
@@ -189,7 +203,22 @@ export function AppMenu({ open, onClose }: { open: boolean; onClose: () => void 
           </View>
 
           <ScrollView style={styles.navScroll} contentContainerStyle={styles.nav} showsVerticalScrollIndicator={false}>
-            {SECTIONS.map((section, sectionIndex) => (
+            {(adminToken
+              ? [
+                  {
+                    title: "Admin",
+                    items: [
+                      {
+                        label: "Admin tools",
+                        href: "/admin",
+                        icon: { ios: "wrench.and.screwdriver", android: "build", web: "build" } as MenuSymbol,
+                      },
+                    ],
+                  },
+                  ...SECTIONS,
+                ]
+              : SECTIONS
+            ).map((section, sectionIndex) => (
               <View key={section.title} style={[styles.section, sectionIndex > 0 && styles.sectionGap]}>
                 <Text style={styles.sectionTitle}>{section.title}</Text>
                 <View style={styles.sectionCard}>
@@ -243,6 +272,31 @@ export function AppMenu({ open, onClose }: { open: boolean; onClose: () => void 
                     <Text style={styles.logoutText}>Logout</Text>
                   </>
                 )}
+              </Pressable>
+            ) : adminToken ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="End admin session"
+                onPress={() => {
+                  Alert.alert("End admin session?", "Catalogue prices hide again until you sign in.", [
+                    { text: "Keep session", style: "cancel" },
+                    {
+                      text: "End session",
+                      style: "destructive",
+                      onPress: () => {
+                        void (async () => {
+                          await setAdminSession(null);
+                          await client.invalidateQueries();
+                          onClose();
+                          router.replace("/");
+                        })();
+                      },
+                    },
+                  ]);
+                }}
+                style={({ pressed }) => [styles.logoutBtn, pressed && styles.logoutBtnPressed]}
+              >
+                <Text style={styles.logoutText}>End admin session</Text>
               </Pressable>
             ) : (
               <View style={styles.authActions}>

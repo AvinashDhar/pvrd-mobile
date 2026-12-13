@@ -87,7 +87,7 @@ function QuotationCard({ row }: { row: QuotationSummary }) {
 }
 
 export default function QuotationsScreen() {
-  const { token, ready } = useSession();
+  const { token, adminToken, ready } = useSession();
   const quotations = useQuery({
     queryKey: ["quotations", token],
     enabled: ready && Boolean(token),
@@ -99,8 +99,17 @@ export default function QuotationsScreen() {
   if (!token) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.lead}>Sign in to see quotations you have requested.</Text>
-        <Button label="Sign in" onPress={() => router.push({ pathname: "/login", params: { notice: "quotation" } })} />
+        <Text style={styles.lead}>
+          {adminToken
+            ? "Customer quotations stay on a customer account. Book a sales order from admin tools."
+            : "Sign in to see quotations you have requested."}
+        </Text>
+        <Button
+          label={adminToken ? "Book order" : "Sign in"}
+          onPress={() =>
+            adminToken ? router.push("/admin/orders/new") : router.push({ pathname: "/login", params: { notice: "quotation" } })
+          }
+        />
       </View>
     );
   }

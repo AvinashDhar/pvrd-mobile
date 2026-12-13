@@ -12,7 +12,7 @@ import { formatProductDisplayName } from "@/lib/product-name";
 import { useSession } from "@/lib/session";
 
 export default function QuoteBucketScreen() {
-  const { token, ready } = useSession();
+  const { token, adminToken, ready } = useSession();
   const client = useQueryClient();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -45,6 +45,14 @@ export default function QuoteBucketScreen() {
   });
 
   if (!ready || (token && bucket.isLoading)) return <ScreenLoader />;
+  if (!token && adminToken) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.lead}>This bucket is for a customer quotation. Book a sales order from admin tools. Catalogue prices stay visible on this session.</Text>
+        <Button label="Book order" onPress={() => router.push("/admin/orders/new")} />
+      </View>
+    );
+  }
   if (!token) {
     return (
       <View style={styles.empty}>
@@ -56,7 +64,7 @@ export default function QuoteBucketScreen() {
   if (bucket.isError) return <Message text={bucket.error.message} onRetry={() => bucket.refetch()} />;
 
   const items = bucket.data?.data.items ?? [];
-  const showRates = bucket.data?.showRates ?? bucket.data?.data.showRates ?? true;
+  const showRates = bucket.data?.showRates ?? bucket.data?.data.showRates ?? false;
   return (
     <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
       {items.length === 0 ? (

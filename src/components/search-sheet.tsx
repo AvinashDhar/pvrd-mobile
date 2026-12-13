@@ -37,7 +37,7 @@ export function useSearchSheet() {
 
 export function SearchProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const progress = useRef(new Animated.Value(0)).current;
   const resultsOpacity = useRef(new Animated.Value(1)).current;
   const [mounted, setMounted] = useState(false);
@@ -105,7 +105,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   );
 
   const products = useQuery({
-    queryKey: ["search", q, token],
+    queryKey: ["search", q, token, adminToken],
     enabled: mounted && q.length > 0,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => api<ProductList>(`/api/v1/products?${new URLSearchParams({ q, limit: "24" })}`, { signal }),
@@ -123,7 +123,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }, [products.data, reduceMotion, resultsOpacity]);
 
   const rows = products.data?.data ?? [];
-  const showRates = products.data?.showRates ?? true;
+  const showRates = products.data?.showRates ?? false;
   const total = products.data?.total ?? rows.length;
   const searching = Boolean(q) && (products.isFetching || products.isPlaceholderData);
   const status = !q

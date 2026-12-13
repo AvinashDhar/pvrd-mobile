@@ -70,7 +70,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow OM PVRD to use a photo from your library as your profile picture.",
+          "cameraPermission": "Allow OM PVRD to take a photo for your profile picture.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

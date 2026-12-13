@@ -19,7 +19,7 @@ function unitAmount(item: BucketItem) {
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
-  const { token, ready } = useSession();
+  const { token, adminToken, ready } = useSession();
   const client = useQueryClient();
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -60,7 +60,7 @@ export default function CartScreen() {
   });
 
   const items = bucket.data?.data.items ?? [];
-  const showRates = bucket.data?.showRates ?? bucket.data?.data.showRates ?? true;
+  const showRates = bucket.data?.showRates ?? bucket.data?.data.showRates ?? false;
   const totalPieces = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
     [items],
@@ -75,6 +75,31 @@ export default function CartScreen() {
   );
 
   if (!ready) return <ScreenLoader />;
+
+  if (!token && adminToken) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
+        <View style={[styles.header, styles.signedOutHeader]}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Cart</Text>
+            <Text style={styles.sub}>Sales orders are booked from admin tools.</Text>
+          </View>
+        </View>
+        <View style={styles.emptyWrap}>
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>This cart is for customer quotations</Text>
+            <Text style={styles.emptyBody}>
+              Your admin session can see catalogue prices and book a sales order. A quotation cart belongs to a customer account.
+            </Text>
+            <View style={styles.emptyActions}>
+              <Button label="Book order" onPress={() => router.push("/admin/orders/new")} />
+              <Button label="Admin tools" variant="outline" onPress={() => router.push("/admin")} />
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   if (!token) {
     return (

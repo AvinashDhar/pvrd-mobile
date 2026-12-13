@@ -63,10 +63,12 @@ export default function RootLayout() {
               <Stack.Screen name="login" options={{ title: "Sign in" }} />
               <Stack.Screen name="signup" options={{ title: "Sign up" }} />
               <Stack.Screen name="admin/index" options={{ title: "Admin" }} />
-              <Stack.Screen name="admin/customers" options={{ title: "Customers" }} />
-              <Stack.Screen name="admin/price-lists" options={{ title: "Price Lists" }} />
+              <Stack.Screen name="admin/users/index" options={{ title: "Users" }} />
+              <Stack.Screen name="admin/users/new" options={{ title: "New user" }} />
+              <Stack.Screen name="admin/users/[id]" options={{ title: "User" }} />
               <Stack.Screen name="admin/orders/index" options={{ title: "Sales Orders" }} />
               <Stack.Screen name="admin/orders/new" options={{ title: "Book Order" }} />
+              <Stack.Screen name="admin/orders/[id]" options={{ title: "Order" }} />
             </Stack>
           </SearchProvider>
         </SessionProvider>

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "@/constants/theme";
+import { AdminSessionBar } from "@/components/admin-session-bar";
 import { GuestOffer } from "@/components/account-benefits";
 import { StudioCredit } from "@/components/studio-credit";
 import { Message, ScreenLoader } from "@/components/ui";
@@ -13,7 +14,7 @@ import { useSession } from "@/lib/session";
 
 export default function CategoriesScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const [query, setQuery] = useState("");
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api<{ data: Category[] }>("/api/v1/categories") });
 
@@ -41,7 +42,8 @@ export default function CategoriesScreen() {
       ListHeaderComponent={
         <View style={styles.header}>
           <Text style={styles.title}>Category</Text>
-          {token ? null : <GuestOffer compact />}
+          <AdminSessionBar />
+          {token || adminToken ? null : <GuestOffer compact />}
           <TextInput
             value={query}
             onChangeText={setQuery}

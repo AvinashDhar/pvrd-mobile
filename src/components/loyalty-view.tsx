@@ -127,6 +127,7 @@ const RULES = [
 
 export function LoyaltyView({
   signedIn,
+  adminSession = false,
   userType,
   data,
   isLoading,
@@ -136,6 +137,7 @@ export function LoyaltyView({
   onRefresh,
 }: {
   signedIn: boolean;
+  adminSession?: boolean;
   userType: AccountUserType | null;
   data: LoyaltySummary | undefined;
   isLoading: boolean;
@@ -161,12 +163,17 @@ export function LoyaltyView({
           <View style={styles.emptyIconBadge}>
             <SymbolView name={{ ios: "star.circle.fill", android: "stars", web: "stars" }} tintColor={colors.navy} size={28} />
           </View>
-          <Text style={styles.emptyTitle}>Sign in to view loyalty points</Text>
+          <Text style={styles.emptyTitle}>{adminSession ? "Loyalty stays on a customer account" : "Sign in to view loyalty points"}</Text>
           <Text style={styles.emptyBody}>
-            Track points earned from eligible purchases, see your redeemable balance, and review your full history.
+            {adminSession
+              ? "This admin session shows catalogue prices and can book sales orders."
+              : "Track points earned from eligible purchases, see your redeemable balance, and review your full history."}
           </Text>
           <View style={styles.emptyAction}>
-            <Button label="Sign in" onPress={() => router.push("/login")} />
+            <Button
+              label={adminSession ? "Admin tools" : "Sign in"}
+              onPress={() => router.push(adminSession ? "/admin" : "/login")}
+            />
           </View>
         </View>
       </View>

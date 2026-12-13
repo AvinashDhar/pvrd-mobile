@@ -21,11 +21,8 @@ import {
 export { numericAmount };
 
 export function useVariantSelection(variants: ProductVariant[], initialVariantId?: string | null) {
-  const defaultVariant = useMemo(
-    () =>
-      (initialVariantId ? variants.find((item) => item.id === initialVariantId) : null) ??
-      variants[0] ??
-      null,
+  const linkedVariant = useMemo(
+    () => (initialVariantId ? variants.find((item) => item.id === initialVariantId) ?? null : null),
     [initialVariantId, variants],
   );
   const axes = useMemo(() => variantAxes(variants), [variants]);
@@ -42,26 +39,37 @@ export function useVariantSelection(variants: ProductVariant[], initialVariantId
   );
 
   const [seen, setSeen] = useState(signature);
-  const [selection, setSelection] = useState<VariantSelection>(() => selectionFromVariant(defaultVariant));
+  const [showParent, setShowParent] = useState(!linkedVariant);
+  const [selection, setSelection] = useState<VariantSelection>(() =>
+    linkedVariant ? selectionFromVariant(linkedVariant) : {},
+  );
   const [selectedKey, setSelectedKey] = useState<string>(() =>
-    defaultVariant ? variantIdentityKey(defaultVariant) : "",
+    linkedVariant ? variantIdentityKey(linkedVariant) : "",
   );
 
   if (seen !== signature) {
     setSeen(signature);
-    setSelection(selectionFromVariant(defaultVariant));
-    setSelectedKey(defaultVariant ? variantIdentityKey(defaultVariant) : "");
+    setShowParent(!linkedVariant);
+    setSelection(linkedVariant ? selectionFromVariant(linkedVariant) : {});
+    setSelectedKey(linkedVariant ? variantIdentityKey(linkedVariant) : "");
   }
 
   const selected = useMemo(() => {
-    if (variants.length === 0) return null;
+    if (showParent || variants.length === 0) return null;
     if (!ambiguousAxes && axes.length > 0) {
       return resolveVariant(variants, selection);
     }
-    return variants.find((item) => variantIdentityKey(item) === selectedKey) ?? defaultVariant ?? variants[0];
-  }, [ambiguousAxes, axes.length, defaultVariant, selectedKey, selection, variants]);
+    return variants.find((item) => variantIdentityKey(item) === selectedKey) ?? linkedVariant;
+  }, [ambiguousAxes, axes.length, linkedVariant, selectedKey, selection, showParent, variants]);
+
+  function chooseParent() {
+    setShowParent(true);
+    setSelection({});
+    setSelectedKey("");
+  }
 
   function chooseAxis(key: VariantAxisKey, value: string) {
+    setShowParent(false);
     const next = { ...selection, [key]: value };
     const matched = resolveVariant(variants, next, key);
     setSelection(matched ? selectionFromVariant(matched) : next);
@@ -69,6 +77,7 @@ export function useVariantSelection(variants: ProductVariant[], initialVariantId
   }
 
   function chooseVariant(variant: ProductVariant) {
+    setShowParent(false);
     setSelectedKey(variantIdentityKey(variant));
     setSelection(selectionFromVariant(variant));
   }
@@ -77,9 +86,11 @@ export function useVariantSelection(variants: ProductVariant[], initialVariantId
     variants,
     axes,
     ambiguousAxes,
-    defaultVariant,
+    linkedVariant,
+    showParent,
     selection,
     selected,
+    chooseParent,
     chooseAxis,
     chooseVariant,
   };
@@ -90,6 +101,8 @@ export function ProductVariantPicker({
   baseName = "",
   parentPricing,
   parentSku = "",
+  parentName = "",
+  parentImage = null,
   audience,
   trade = false,
   showRates = true,
@@ -98,14 +111,45 @@ export function ProductVariantPicker({
   baseName?: string;
   parentPricing: { mrp: number | null; price?: number | null; priceLabel?: PriceLabel | null };
   parentSku?: string;
+  parentName?: string;
+  parentImage?: string | null;
   audience?: PriceAudience | null;
   trade?: boolean;
   showRates?: boolean;
 }) {
-  const { variants, axes, ambiguousAxes, defaultVariant, selection: activeSelection, selected, chooseAxis, chooseVariant } = selection;
+  const { variants, axes, ambiguousAxes, linkedVariant, showParent, selection: activeSelection, selected, chooseParent, chooseAxis, chooseVariant } = selection;
   if (variants.length === 0) return null;
 
-  const defaultKey = defaultVariant ? variantIdentityKey(defaultVariant) : "";
+  const linkedKey = linkedVariant ? variantIdentityKey(linkedVariant) : "";
+  const parentPricingResolved = resolveVariantPricing(null, parentPricing, audience, trade);
+  const parentRow = (
+    <Pressable
+      onPress={chooseParent}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: showParent }}
+      accessibilityLabel={showRates ? `${parentName || "This product"}, ${formatINR(parentPricingResolved.mrp)}` : parentName || "This product"}
+      style={[styles.row, showParent ? styles.rowOn : styles.rowOff]}
+    >
+      <View style={[styles.radio, showParent && styles.radioOn]}>
+        {showParent ? <View style={styles.radioDot} /> : null}
+      </View>
+      {parentImage ? <Image source={{ uri: parentImage }} style={styles.rowThumb} contentFit="cover" /> : null}
+      <View style={styles.rowCopy}>
+        <Text style={styles.rowLabel} numberOfLines={2}>
+          {parentName || "This product"}
+        </Text>
+        <Text style={styles.rowDetail}>This product</Text>
+      </View>
+      {showRates ? (
+        <View style={styles.priceCol}>
+          <Text style={styles.price}>
+            {formatINR(parentPricingResolved.mrp)}
+            {parentSku.trim() ? <Text style={styles.skuSuffix}>/{parentSku.trim()}</Text> : null}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
 
   if (!ambiguousAxes && axes.length > 0) {
     return (
@@ -113,23 +157,25 @@ export function ProductVariantPicker({
         <View style={styles.headingRow}>
           <Text style={styles.heading}>Options</Text>
           <Text style={styles.count}>
-            {variants.length} {variants.length === 1 ? "variant" : "variants"}
+            This product and {variants.length} {variants.length === 1 ? "variant" : "variants"}
           </Text>
         </View>
+
+        {parentRow}
 
         <View style={styles.axesWrap}>
           {axes.map((axis) => {
             const reachable = new Set(availableAxisValues(variants, activeSelection, axis.key));
-            const current = activeSelection[axis.key] ?? axis.values[0] ?? "";
+            const current = showParent ? "" : (activeSelection[axis.key] ?? "");
             return (
               <View key={axis.key} style={styles.axisBlock}>
                 <Text style={styles.axisLabel}>{axis.label}</Text>
                 <View style={styles.chips} accessibilityRole="radiogroup">
                   {axis.values.map((value) => {
-                    const pressed = value === current;
+                    const pressed = Boolean(current) && value === current;
                     const isReachable = reachable.has(value);
                     const candidate = resolveVariant(variants, { ...activeSelection, [axis.key]: value }, axis.key);
-                    const isDefault = candidate ? variantIdentityKey(candidate) === defaultKey : false;
+                    const isDefault = Boolean(linkedKey && candidate && variantIdentityKey(candidate) === linkedKey);
                     return (
                       <Pressable
                         key={value}
@@ -166,12 +212,13 @@ export function ProductVariantPicker({
     <View style={styles.wrap}>
       <View style={styles.headingRow}>
         <Text style={styles.heading}>Options</Text>
-        <Text style={styles.count}>
-          {variants.length} {variants.length === 1 ? "variant" : "variants"}
-        </Text>
-      </View>
+          <Text style={styles.count}>
+            This product and {variants.length} {variants.length === 1 ? "variant" : "variants"}
+          </Text>
+        </View>
 
-      <View style={styles.list}>
+        <View style={styles.list}>
+          {parentRow}
         {variants.map((variant) => {
           const key = variantIdentityKey(variant);
           const pressed = selected ? variantIdentityKey(selected) === key : false;
@@ -221,7 +268,7 @@ export function ProductVariantPicker({
                   <Text style={styles.rowDetail} numberOfLines={1}>
                     {metaParts.join(" · ")}
                   </Text>
-                ) : key === defaultKey ? (
+                ) : key === linkedKey ? (
                   <Text style={styles.rowDetail}>Default</Text>
                 ) : null}
               </View>

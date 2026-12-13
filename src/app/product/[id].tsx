@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useState } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, fonts, radius } from "@/constants/theme";
 import { FavouriteButton } from "@/components/favourite-button";
 import { ProductVariantPicker, useVariantSelection } from "@/components/product-variants";
@@ -10,20 +10,23 @@ import { AccountBenefits } from "@/components/account-benefits";
 import { ProductGallery } from "@/components/product-gallery";
 import { Button, Message, PriceBlock, ProductGrid, ScreenLoader } from "@/components/ui";
 import { ApiError, api, type PriceAudience, type ProductDetail } from "@/lib/api";
-import { productAppDeepLink, productWebUrl } from "@/lib/product-links";
+import { productWebUrl } from "@/lib/product-links";
 import { formatProductDisplayName, variantDisplayName } from "@/lib/product-name";
 import { useSession } from "@/lib/session";
 import { mergeVariantSpecs, resolveVariantPricing, variantIdentityKey } from "@/lib/variants";
 
 export default function ProductScreen() {
   const { id, variant: initialVariantId } = useLocalSearchParams<{ id: string; variant?: string }>();
-  const { token, userType } = useSession();
+  const { token, adminToken, userType } = useSession();
   const client = useQueryClient();
   const [quantity, setQuantity] = useState(1);
+  const [qtyText, setQtyText] = useState("1");
+  const quantityRef = useRef(1);
+  const qtyTextRef = useRef("1");
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
   const product = useQuery({
-    queryKey: ["product", id, token],
+    queryKey: ["product", id, token, adminToken],
     queryFn: () =>
       api<{ data: ProductDetail; showRates?: boolean; trade: boolean; audience?: PriceAudience }>(`/api/v1/products/${id}`),
   });
@@ -42,7 +45,7 @@ export default function ProductScreen() {
   }
 
   const item = product.data.data;
-  const showRates = product.data.showRates ?? item.showRates ?? true;
+  const showRates = product.data.showRates ?? item.showRates ?? false;
   const trade = Boolean(product.data.trade);
   const audience: PriceAudience | undefined =
     product.data.audience ?? (userType ?? (trade ? "retailer" : "guest"));
@@ -50,9 +53,12 @@ export default function ProductScreen() {
   const picked = selection.selected;
   const pricing = resolveVariantPricing(picked, item, audience, trade);
   const baseName = item.baseName?.trim() || item.name;
-  const displayName = picked
-    ? variantDisplayName(baseName, picked)
-    : formatProductDisplayName(baseName, item.parentFinish, item.parentSize);
+  const parentName = formatProductDisplayName(baseName, {
+    modelNumber: item.parentModelNumber,
+    finish: item.parentFinish,
+    size: item.parentSize,
+  });
+  const displayName = picked ? variantDisplayName(baseName, picked) : parentName;
   const displaySku =
     picked?.sku?.trim() || picked?.productCode?.trim() || item.sku?.trim() || picked?.unit?.trim() || "";
   const variantImages = picked
@@ -72,21 +78,56 @@ export default function ProductScreen() {
   const ratingAverage = reviews.data?.summary.average ?? 0;
   const ratingTotal = reviews.data?.summary.total ?? 0;
 
+  function applyQuantity(next: number) {
+    const value = Math.min(999, Math.max(1, next));
+    quantityRef.current = value;
+    qtyTextRef.current = String(value);
+    setQuantity(value);
+    setQtyText(String(value));
+    return value;
+  }
+
+  function parsedDraft() {
+    const parsed = Number(qtyTextRef.current);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 999) return parsed;
+    return quantityRef.current;
+  }
+
+  function onQuantityText(value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 3);
+    qtyTextRef.current = digits;
+    setQtyText(digits);
+    const parsed = Number(digits);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 999) {
+      quantityRef.current = parsed;
+      setQuantity(parsed);
+    }
+  }
+
+  function commitQuantity() {
+    return applyQuantity(parsedDraft());
+  }
+
+  function stepQuantity(delta: number) {
+    applyQuantity(parsedDraft() + delta);
+  }
+
   async function addToQuotation() {
+    if (adminToken && !token) {
+      router.push("/admin/orders/new");
+      return;
+    }
     if (!token) {
       router.push({ pathname: "/login", params: { notice: "quotation" } });
       return;
     }
-    if (variants.length > 0 && !picked?.id) {
-      setNotice("Choose a finish and size first.");
-      return;
-    }
+    const nextQuantity = commitQuantity();
     setAdding(true);
     setNotice("");
     try {
       await api("/api/v1/quotations/bucket", {
         method: "POST",
-        body: JSON.stringify({ productId: item.id, variantId: picked?.id, quantity }),
+        body: JSON.stringify({ productId: item.id, variantId: picked?.id ?? null, quantity: nextQuantity }),
       });
       setNotice("Added to your quotation bucket.");
       await client.invalidateQueries({ queryKey: ["bucket"] });
@@ -99,7 +140,9 @@ export default function ProductScreen() {
 
   async function shareProduct() {
     const url = productWebUrl(item.id);
-    const message = `${displayName}\n${url}\n${productAppDeepLink(item.id)}`;
+    // Android ignores `url` and shares `message` only. Keep a single https
+    // product page in that text so Copy / WhatsApp opens it in the browser.
+    const message = `${displayName}\n${url}`;
     try {
       await Share.share({ message, title: displayName, url });
     } catch {
@@ -108,7 +151,7 @@ export default function ProductScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.panel}>
         <Text style={styles.kicker}>
           {item.subcategory ? `${item.category} · ${item.subcategory}` : item.category}
@@ -167,6 +210,8 @@ export default function ProductScreen() {
           baseName={baseName}
           parentPricing={item}
           parentSku={item.sku}
+          parentName={parentName}
+          parentImage={item.images?.[0] || item.image}
           audience={audience}
           trade={trade}
           showRates={showRates}
@@ -208,24 +253,59 @@ export default function ProductScreen() {
             </>
           ) : (
             <>
-              <Text style={styles.quoteTitle}>{token ? "Request a quotation" : "Sign in to unlock"}</Text>
+              <Text style={styles.quoteTitle}>
+                {token ? "Request a quotation" : adminToken ? "Book an order" : "Sign in to unlock"}
+              </Text>
               {token ? (
                 <Text style={styles.quoteHint}>
                   Add this {displayName || "product"} with a quantity, then request the quotation and discuss it with OM PVRD.
                 </Text>
+              ) : adminToken ? (
+                <Text style={styles.quoteHint}>
+                  Prices are visible on this admin session. Book a sales order with the customer’s name and mobile.
+                </Text>
               ) : (
                 <AccountBenefits />
               )}
+              {adminToken && !token ? null : (
               <View style={styles.qtyRow}>
-                <Pressable style={styles.qtyBtn} onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Decrease quantity"
+                  disabled={quantity <= 1}
+                  style={[styles.qtyBtn, quantity <= 1 && styles.qtyBtnDisabled]}
+                  onPress={() => stepQuantity(-1)}
+                >
                   <Text style={styles.qtyBtnText}>−</Text>
                 </Pressable>
-                <Text style={styles.qty}>{quantity}</Text>
-                <Pressable style={styles.qtyBtn} onPress={() => setQuantity((q) => q + 1)}>
+                <TextInput
+                  accessibilityLabel="Quantity"
+                  value={qtyText}
+                  onChangeText={onQuantityText}
+                  onBlur={commitQuantity}
+                  onSubmitEditing={commitQuantity}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
+                  maxLength={3}
+                  selectTextOnFocus
+                  style={styles.qtyInput}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase quantity"
+                  disabled={quantity >= 999}
+                  style={[styles.qtyBtn, quantity >= 999 && styles.qtyBtnDisabled]}
+                  onPress={() => stepQuantity(1)}
+                >
                   <Text style={styles.qtyBtnText}>+</Text>
                 </Pressable>
               </View>
-              <Button label={adding ? "Adding…" : "Add to quotation"} onPress={addToQuotation} busy={adding} />
+              )}
+              <Button
+                label={adminToken && !token ? "Book order" : adding ? "Adding…" : "Add to quotation"}
+                onPress={addToQuotation}
+                busy={adding}
+              />
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
             </>
           )}
@@ -304,6 +384,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   qtyBtnText: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 18 },
-  qty: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 18, minWidth: 24, textAlign: "center" },
+  qtyBtnDisabled: { opacity: 0.4 },
+  qtyInput: {
+    width: 72,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+    textAlign: "center",
+    color: colors.navy,
+    fontFamily: fonts.semibold,
+    fontSize: 18,
+    paddingVertical: 0,
+  },
   notice: { color: colors.navy, fontFamily: fonts.medium, fontSize: 13 },
 });

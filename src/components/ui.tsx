@@ -197,18 +197,25 @@ export function Button({
   label,
   onPress,
   busy,
+  disabled,
   variant = "primary",
 }: {
   label: string;
   onPress: () => void;
   busy?: boolean;
+  disabled?: boolean;
   variant?: "primary" | "lime" | "outline";
 }) {
   return (
     <Pressable
       onPress={onPress}
-      disabled={busy}
-      style={[styles.button, variant === "lime" && styles.buttonLime, variant === "outline" && styles.buttonOutline]}
+      disabled={busy || disabled}
+      style={[
+        styles.button,
+        variant === "lime" && styles.buttonLime,
+        variant === "outline" && styles.buttonOutline,
+        disabled && !busy ? styles.buttonDisabled : null,
+      ]}
     >
       {busy ? (
         <ActivityIndicator color={variant === "outline" ? colors.navy : variant === "lime" ? colors.navy : colors.white} />
@@ -296,6 +303,7 @@ const styles = StyleSheet.create({
   inputError: { borderColor: colors.danger },
   fieldError: { color: colors.danger, fontFamily: fonts.regular, fontSize: 13 },
   button: { height: 48, borderRadius: 12, backgroundColor: colors.navy, alignItems: "center", justifyContent: "center" },
+  buttonDisabled: { opacity: 0.45 },
   buttonLime: { backgroundColor: colors.lime },
   buttonOutline: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   buttonText: { color: colors.white, fontFamily: fonts.semibold, fontSize: 16 },

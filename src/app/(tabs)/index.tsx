@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AdminSessionBar } from "@/components/admin-session-bar";
 import { GuestOffer } from "@/components/account-benefits";
 import { AppMenu } from "@/components/app-menu";
 import { FormScroll } from "@/components/form-scroll";
@@ -18,8 +19,8 @@ import { useSession } from "@/lib/session";
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const { token, accountName } = useSession();
-  const firstName = accountName?.trim().split(/\s+/)[0];
+  const { token, adminToken, adminName, accountName } = useSession();
+  const firstName = (token ? accountName : adminName)?.trim().split(/\s+/)[0];
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [headerSearch, setHeaderSearch] = useState(false);
@@ -27,13 +28,13 @@ export default function HomeScreen() {
   const banners = useQuery({ queryKey: ["banners"], queryFn: () => api<{ data: Banner[] }>("/api/v1/banners") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api<{ data: Category[] }>("/api/v1/categories") });
   const products = useQuery({
-    queryKey: ["featured-products", token],
+    queryKey: ["featured-products", token, adminToken],
     queryFn: () => api<ProductList>("/api/v1/products?limit=8"),
   });
   const offers = useQuery({ queryKey: ["offers"], queryFn: () => api<{ data: Offer[] }>("/api/v1/offers") });
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => api<{ data: Brand[] }>("/api/v1/brands") });
   const mostLiked = useQuery({
-    queryKey: ["most-liked", token],
+    queryKey: ["most-liked", token, adminToken],
     queryFn: () => api<{ data: ProductCard[]; showRates?: boolean; trade?: boolean }>("/api/v1/products/most-liked?limit=8"),
   });
 
@@ -63,7 +64,7 @@ export default function HomeScreen() {
           <>
             <Image source={require("@/assets/images/logo.png")} style={styles.headerLogo} contentFit="contain" />
             <Text style={styles.greeting} numberOfLines={1}>
-              {token ? `Hi, ${firstName || "there"}` : "OM PVRD"}
+              {token || adminToken ? `Hi, ${firstName || "there"}` : "OM PVRD"}
             </Text>
           </>
         )}
@@ -92,7 +93,8 @@ export default function HomeScreen() {
 
       {categories.isError ? <Message text={categories.error.message} onRetry={() => categories.refetch()} /> : null}
       <View style={styles.pad}>
-        {token ? null : (
+        <AdminSessionBar />
+        {token || adminToken ? null : (
           <View style={styles.offerWrap}>
             <GuestOffer />
           </View>
@@ -156,7 +158,7 @@ export default function HomeScreen() {
         <ProductGrid
           products={products.data?.data ?? []}
           trade={Boolean(products.data?.trade)}
-          showRates={products.data?.showRates ?? true}
+          showRates={products.data?.showRates ?? false}
         />
 
         {mostLiked.data?.data?.length ? (
@@ -165,7 +167,7 @@ export default function HomeScreen() {
             <ProductGrid
               products={mostLiked.data.data}
               trade={Boolean(mostLiked.data.trade)}
-              showRates={mostLiked.data.showRates ?? products.data?.showRates ?? true}
+              showRates={mostLiked.data.showRates ?? products.data?.showRates ?? false}
             />
           </>
         ) : null}

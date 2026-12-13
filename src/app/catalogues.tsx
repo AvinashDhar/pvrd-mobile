@@ -12,7 +12,7 @@ import { useSession } from "@/lib/session";
 
 export default function CataloguesScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const catalogues = useQuery({
     queryKey: ["catalogues"],
     queryFn: () => api<{ data: Catalogue[] }>("/api/v1/catalogues"),
@@ -33,7 +33,7 @@ export default function CataloguesScreen() {
         <View style={styles.header}>
           <Text style={styles.title}>Catalogues</Text>
           <Text style={styles.lead}>Print-ready PDFs for each category.</Text>
-          {token ? null : <GuestOffer compact />}
+          {token || adminToken ? null : <GuestOffer compact />}
         </View>
       }
       ListFooterComponent={<StudioCredit />}
@@ -49,7 +49,14 @@ export default function CataloguesScreen() {
                 {item.pdfUrl ? "" : " · PDF not stored yet"}
               </Text>
               {catalogueUrl ? (
-                <Button label="View catalogue" variant="outline" onPress={() => WebBrowser.openBrowserAsync(catalogueUrl)} />
+                <Button
+                  label="View catalogue"
+                  variant="outline"
+                  onPress={() => {
+                    const joiner = catalogueUrl.includes("?") ? "&" : "?";
+                    WebBrowser.openBrowserAsync(`${catalogueUrl}${joiner}t=${Date.now()}`);
+                  }}
+                />
               ) : null}
             </View>
           </View>

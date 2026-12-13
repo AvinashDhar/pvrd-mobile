@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import * as WebBrowser from "expo-web-browser";
 import { router, useLocalSearchParams } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,8 +7,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Message, ScreenLoader } from "@/components/ui";
+import { FeedPostCard } from "@/components/feed-post-card";
 import { colors, fonts, radius } from "@/constants/theme";
-import { api, type Notification, type Offer } from "@/lib/api";
+import { api, type FeedPost, type FeedPosts, type Notification, type Offer } from "@/lib/api";
 import { formatDate } from "@/lib/money";
 import { useSession } from "@/lib/session";
 
@@ -45,7 +47,7 @@ function offerDateRange(offer: Offer) {
 export default function NewsFeedScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ filter?: string }>();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const client = useQueryClient();
   const [filter, setFilter] = useState<FilterTab>(() =>
     params.filter === "offers" || params.filter === "notifications" ? params.filter : "all",
@@ -61,6 +63,11 @@ export default function NewsFeedScreen() {
   const offers = useQuery({
     queryKey: ["offers"],
     queryFn: () => api<{ data: Offer[] }>("/api/v1/offers"),
+  });
+
+  const posts = useQuery({
+    queryKey: ["feed-posts", token],
+    queryFn: () => api<FeedPosts>("/api/v1/posts"),
   });
 
   const feed = useQuery({
@@ -81,6 +88,8 @@ export default function NewsFeedScreen() {
   });
 
   const liveOffers = offers.data?.data ?? [];
+  const feedPosts = posts.data?.data ?? [];
+  const companyName = posts.data?.companyName?.trim() || "OM PVRD";
   const notifications = feed.data?.data ?? [];
   const unreadCount = useMemo(
     () => feed.data?.unread ?? notifications.filter((item) => item.read === false).length,
@@ -92,12 +101,30 @@ export default function NewsFeedScreen() {
     [notifications, effectiveUnreadOnly],
   );
 
-  const isLoading = offers.isLoading && (!token || feed.isLoading);
-  const isRefreshing = offers.isRefetching || feed.isRefetching;
+  const isLoading = (offers.isLoading || posts.isLoading) && (!token || feed.isLoading);
+  const isRefreshing = offers.isRefetching || posts.isRefetching || feed.isRefetching;
 
   function refreshAll() {
     void offers.refetch();
+    void posts.refetch();
     if (token) void feed.refetch();
+  }
+
+  function openPost(post: FeedPost) {
+    const cta = post.cta;
+    if (!cta) return;
+    if (cta.kind === "product" && cta.productId) {
+      router.push(`/product/${cta.productId}`);
+      return;
+    }
+    if (cta.kind === "offer") {
+      router.navigate("/(tabs)/products");
+      return;
+    }
+    if (cta.href) {
+      const joiner = cta.href.includes("?") ? "&" : "?";
+      void WebBrowser.openBrowserAsync(`${cta.href}${joiner}t=${Date.now()}`).catch(() => undefined);
+    }
   }
 
   function handleOpenNotification(item: Notification) {
@@ -132,7 +159,7 @@ export default function NewsFeedScreen() {
         <View style={styles.headerText}>
           <Text style={styles.kicker}>Updates</Text>
           <Text style={styles.title}>News Feed</Text>
-          <Text style={styles.sub}>New products, live offers, and notifications.</Text>
+          <Text style={styles.sub}>Posts, offers, and announcements from {companyName}.</Text>
         </View>
         {token && unreadCount > 0 ? (
           <Pressable
@@ -177,6 +204,29 @@ export default function NewsFeedScreen() {
           );
         })}
       </ScrollView>
+
+      {filter === "all" ? (
+        <View style={styles.postList}>
+          {posts.isError ? (
+            <Message text={posts.error.message} onRetry={() => posts.refetch()} />
+          ) : feedPosts.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>No posts yet</Text>
+              <Text style={styles.emptyBody}>Company updates will show up here.</Text>
+            </View>
+          ) : (
+            feedPosts.map((post) => (
+              <FeedPostCard
+                key={post.id}
+                post={post}
+                companyName={companyName}
+                logoUrl={posts.data?.logoUrl ?? null}
+                onOpen={openPost}
+              />
+            ))
+          )}
+        </View>
+      ) : null}
 
       {showOffers ? (
         <View style={styles.section}>
@@ -267,7 +317,7 @@ export default function NewsFeedScreen() {
             </View>
           </View>
 
-          {!token ? (
+          {!token && !adminToken ? (
             <View style={styles.emptyCard}>
               <View style={styles.emptyIconBadge}>
                 <SymbolView
@@ -283,6 +333,13 @@ export default function NewsFeedScreen() {
               <View style={styles.emptyBtnWrap}>
                 <Button label="Sign in" onPress={() => router.push("/login")} />
               </View>
+            </View>
+          ) : !token && adminToken ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>Admin session</Text>
+              <Text style={styles.emptyBody}>
+                Personal notifications belong to a customer account. Catalogue prices stay visible while this admin session is on.
+              </Text>
             </View>
           ) : feed.isError ? (
             <Message text={feed.error.message} onRetry={() => feed.refetch()} />
@@ -363,13 +420,14 @@ export default function NewsFeedScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 16, paddingBottom: 28, gap: 16 },
+  screen: { flex: 1, backgroundColor: "#F0F2F5" },
+  content: { paddingBottom: 28, gap: 16 },
   header: {
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
     gap: 12,
+    paddingHorizontal: 16,
   },
   headerText: { flex: 1, minWidth: 0 },
   kicker: {
@@ -394,7 +452,7 @@ const styles = StyleSheet.create({
   },
   markReadPressed: { backgroundColor: colors.muted },
   markReadText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.navy },
-  filterRow: { flexDirection: "row", gap: 8, paddingVertical: 1 },
+  filterRow: { flexDirection: "row", gap: 8, paddingVertical: 1, paddingHorizontal: 16 },
   filterChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -414,7 +472,8 @@ const styles = StyleSheet.create({
   },
   filterChipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.steel },
   filterChipTextActive: { color: colors.white },
-  section: { gap: 10 },
+  section: { gap: 10, paddingHorizontal: 16 },
+  postList: { gap: 8 },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",

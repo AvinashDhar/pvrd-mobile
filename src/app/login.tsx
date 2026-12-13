@@ -18,9 +18,6 @@ export default function LoginScreen() {
   const client = useQueryClient();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [devCode, setDevCode] = useState("");
   const [error, setError] = useState("");
   const [field, setField] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,38 +42,22 @@ export default function LoginScreen() {
     }
   }
 
-  async function requestOtp() {
+  async function submitAdmin() {
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ data: { mobileHint: string; devCode?: string } }>("/api/v1/auth/admin-otp/request", {
+      const result = await api<{ data: { token: string; expiresAt: string; admin: { name: string } } }>("/api/v1/auth/admin/login", {
         method: "POST",
-        body: JSON.stringify({ identifier }),
+        body: JSON.stringify({ email: identifier, password }),
       });
-      setOtpSent(true);
-      setDevCode(result.data.devCode ?? "");
-      if (result.data.devCode) setOtp(result.data.devCode);
-    } catch (caught) {
-      const failure = caught instanceof ApiError ? caught : new ApiError("OTP request failed.", 0);
-      setError(failure.message);
-      setField(failure.field ?? "");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verifyOtp() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await api<{ data: { token: string; admin: { name: string } } }>("/api/v1/auth/admin-otp/verify", {
-        method: "POST",
-        body: JSON.stringify({ identifier, code: otp }),
+      await setAdminSession(result.data.token, {
+        name: result.data.admin.name,
+        expiresAt: result.data.expiresAt,
       });
-      await setAdminSession(result.data.token);
-      router.replace("/admin");
+      await client.invalidateQueries();
+      router.replace("/");
     } catch (caught) {
-      const failure = caught instanceof ApiError ? caught : new ApiError("OTP verification failed.", 0);
+      const failure = caught instanceof ApiError ? caught : new ApiError("Admin sign-in failed.", 0);
       setError(failure.message);
       setField(failure.field ?? "");
     } finally {
@@ -88,27 +69,26 @@ export default function LoginScreen() {
     return (
       <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.heading}>Admin Login</Text>
-        <Text style={styles.notice}>
-          Daily OTP verification (24-hour session). SMS delivery needs a third-party gateway; local builds show a
-          development code when SMS is not configured.
-        </Text>
+        <Text style={styles.notice}>Use the same email and password as the website admin panel. The session lasts 24 hours.</Text>
         <Field
-          label="Admin email or mobile"
+          label="Email"
           value={identifier}
           onChangeText={setIdentifier}
           autoCapitalize="none"
-          error={field === "identifier" ? error : undefined}
+          autoComplete="username"
+          keyboardType="email-address"
+          error={field === "email" ? error : undefined}
         />
-        {otpSent ? (
-          <Field label="6-digit OTP" value={otp} onChangeText={setOtp} keyboardType="number-pad" error={field === "code" ? error : undefined} />
-        ) : null}
-        {devCode ? <Text style={styles.dev}>Dev OTP: {devCode}</Text> : null}
-        {error && field !== "identifier" && field !== "code" ? <Text style={styles.error}>{error}</Text> : null}
-        {!otpSent ? (
-          <Button label="Send OTP" onPress={requestOtp} busy={busy} />
-        ) : (
-          <Button label="Verify & continue" onPress={verifyOtp} busy={busy} />
-        )}
+        <Field
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="current-password"
+          error={field === "password" ? error : undefined}
+        />
+        {error && field !== "email" && field !== "password" ? <Text style={styles.error}>{error}</Text> : null}
+        <Button label="Sign in" onPress={submitAdmin} busy={busy} />
         <Button label="Customer login" variant="outline" onPress={() => router.replace("/login")} />
       </FormScroll>
     );
@@ -152,5 +132,4 @@ const styles = StyleSheet.create({
   heading: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 24 },
   notice: { color: colors.navy, fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
   error: { color: colors.danger, fontFamily: fonts.regular, fontSize: 14 },
-  dev: { color: colors.steel, fontFamily: fonts.medium, fontSize: 14 },
 });

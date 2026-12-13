@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../src/*"],
+      "react-native": ["./rn-shim.mjs"],
+      "expo-image": ["./expo-image-shim.mjs"]
+    }
+  }
+}

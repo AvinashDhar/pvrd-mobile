@@ -7,6 +7,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "@/constants/theme";
+import { AdminSessionBar } from "@/components/admin-session-bar";
 import { GuestOffer } from "@/components/account-benefits";
 import { StudioCredit } from "@/components/studio-credit";
 import { Message, ProductCardView } from "@/components/ui";
@@ -48,7 +49,7 @@ const ProductCell = memo(function ProductCell({
 export default function ProductsScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ q?: string; category?: string; subcategory?: string; brand?: string }>();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const listRef = useRef<FlashListRef<ProductCard>>(null);
   const loadingMore = useRef(false);
   const [q, setQ] = useState(params.q ?? "");
@@ -71,7 +72,7 @@ export default function ProductsScreen() {
   }, [q, category, subcategory, brand, sort]);
 
   const products = useInfiniteQuery({
-    queryKey: ["products", q, category, subcategory, brand, sort, token],
+    queryKey: ["products", q, category, subcategory, brand, sort, token, adminToken],
     initialPageParam: null as string | null,
     placeholderData: keepPreviousData,
     queryFn: ({ pageParam, signal }) => {
@@ -99,7 +100,7 @@ export default function ProductsScreen() {
   const items = useMemo(() => products.data?.pages.flatMap((page) => page.data) ?? [], [products.data]);
   const total = products.data?.pages[0]?.total ?? items.length;
   const trade = Boolean(products.data?.pages[0]?.trade);
-  const showRates = products.data?.pages[0]?.showRates ?? true;
+  const showRates = products.data?.pages[0]?.showRates ?? false;
   const availableSorts = useMemo(
     () => (showRates ? sorts : sorts.filter((item) => item.id !== "price-asc" && item.id !== "price-desc")),
     [showRates],
@@ -162,7 +163,7 @@ export default function ProductsScreen() {
         brandLabel={brandLabel}
         total={total}
         filterCount={filterCount}
-        showGuest={!token}
+        showGuest={!token && !adminToken}
         updating={products.isPlaceholderData}
         error={products.isError ? products.error.message : null}
         subcategoryOptions={subcategoryOptions}
@@ -185,6 +186,7 @@ export default function ProductsScreen() {
       total,
       filterCount,
       token,
+      adminToken,
       products.isPlaceholderData,
       products.isError,
       products.error,
@@ -432,6 +434,7 @@ const ProductsHeader = memo(function ProductsHeader({
 
   return (
     <View style={styles.header}>
+      <AdminSessionBar />
       <Text style={styles.title}>{title}</Text>
       <TextInput
         value={draft}

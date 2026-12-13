@@ -13,9 +13,15 @@ export class ApiError extends Error {
 }
 
 let token: string | null = null;
+let adminToken: string | null = null;
 
 export function setApiToken(value: string | null) {
   token = value;
+}
+
+/** Admin OTP token. Sent separately so catalogue calls can still use the customer bearer. */
+export function setAdminApiToken(value: string | null) {
+  adminToken = value;
 }
 
 function localApiPort() {
@@ -38,9 +44,11 @@ export function apiBaseUrl() {
 export async function api<T>(path: string, init?: RequestInit & { bearer?: string | null }): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
-  if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const isForm = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  if (init?.body && !isForm && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const bearer = init?.bearer === undefined ? token : init.bearer;
   if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
+  if (adminToken) headers.set("X-Admin-Authorization", `Bearer ${adminToken}`);
 
   const { bearer: _ignored, ...rest } = init ?? {};
   let response: Response;
@@ -242,6 +250,29 @@ export type Offer = {
   type: string;
   startAt: string | null;
   endAt: string | null;
+};
+
+export type FeedPostCta = {
+  label: string;
+  kind: "product" | "offer" | "catalogue" | "url";
+  href: string | null;
+  productId: string | null;
+};
+
+export type FeedPost = {
+  id: string;
+  title: string | null;
+  body: string;
+  pinned: boolean;
+  publishedAt: string;
+  images: string[];
+  cta: FeedPostCta | null;
+};
+
+export type FeedPosts = {
+  companyName: string;
+  logoUrl: string | null;
+  data: FeedPost[];
 };
 
 export type Notification = {

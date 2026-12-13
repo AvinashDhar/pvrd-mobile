@@ -33,7 +33,7 @@ function dialablePhone(phone: string) {
 export default function MenuStaticScreen() {
   const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { token, userType } = useSession();
+  const { token, adminToken, userType } = useSession();
   const screenTitle = SCREEN_TITLES[slug ?? ""] ?? "OM PVRD";
 
   const orders = useQuery({
@@ -73,6 +73,7 @@ export default function MenuStaticScreen() {
         <Stack.Screen options={{ title: screenTitle }} />
         <LoyaltyView
           signedIn={Boolean(token)}
+          adminSession={Boolean(adminToken) && !token}
           userType={userType}
           data={loyalty.data?.data}
           isLoading={loyalty.isLoading}
@@ -171,7 +172,7 @@ export default function MenuStaticScreen() {
       return (
         <>
           <Stack.Screen options={{ title: screenTitle }} />
-          <Message text="Sign in to view orders." />
+          <Message text={adminToken ? "Customer orders stay on a customer account. Sales orders booked in the app are under Admin tools." : "Sign in to view orders."} />
         </>
       );
     }

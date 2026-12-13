@@ -46,7 +46,7 @@ function effectivePrice(card: ProductCard) {
 
 export default function FavouritesScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useSession();
+  const { token, adminToken } = useSession();
   const client = useQueryClient();
   const [view, setView] = useState<"category" | "all">("category");
   const [search, setSearch] = useState("");
@@ -58,11 +58,11 @@ export default function FavouritesScreen() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const query = useQuery({
-    queryKey: ["favourites", token],
+    queryKey: ["favourites", token, adminToken],
     enabled: Boolean(token),
     queryFn: () => api<{ data: FavRow[]; showRates?: boolean }>("/api/v1/favourites"),
   });
-  const showRates = query.data?.showRates ?? true;
+  const showRates = query.data?.showRates ?? false;
   const availableSorts = useMemo(
     () => (showRates ? SORTS : SORTS.filter((item) => item.id !== "price-asc" && item.id !== "price-desc")),
     [showRates],
@@ -232,6 +232,21 @@ export default function FavouritesScreen() {
     } finally {
       setUndoing(false);
     }
+  }
+
+  if (!token && adminToken) {
+    return (
+      <View style={[styles.pad, { paddingTop: 16 }]}>
+        <Text style={styles.title}>Favourites</Text>
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>Favourites are saved on a customer account</Text>
+          <Text style={styles.emptyBody}>This admin session shows catalogue prices and can book sales orders.</Text>
+          <View style={styles.emptyAction}>
+            <Button label="Admin tools" onPress={() => router.push("/admin")} />
+          </View>
+        </View>
+      </View>
+    );
   }
 
   if (!token) {

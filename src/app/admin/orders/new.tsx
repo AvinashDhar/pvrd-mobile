@@ -1,17 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "@/constants/theme";
 import { FormScroll } from "@/components/form-scroll";
-import { Button, Field, Message, ScreenLoader } from "@/components/ui";
-import { ApiError, api, type ProductList } from "@/lib/api";
+import { OrderProductSearch, type OrderProductPick } from "@/components/order-product-picker";
+import { Button, Field, Message } from "@/components/ui";
+import { ApiError, api } from "@/lib/api";
+import { formatINR } from "@/lib/money";
 import { useSession } from "@/lib/session";
 
 const UNITS = ["Pkt", "Pcs", "Dzn", "Bnd", "Set", "C.S."] as const;
 
 type Line = {
+  key: string;
   productId?: string;
+  variantId?: string | null;
+  image?: string | null;
   particular: string;
   quantity: string;
   unit: (typeof UNITS)[number];
@@ -19,31 +25,40 @@ type Line = {
   isManual: boolean;
 };
 
+function lineKey() {
+  return `line-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function lineAmount(line: Line) {
+  const qty = Number(line.quantity);
+  const rate = Number(line.quotedRate);
+  if (!Number.isFinite(qty) || !Number.isFinite(rate)) return 0;
+  return qty * rate;
+}
+
 export default function AdminNewOrderScreen() {
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ name?: string; mobile?: string; address?: string }>();
   const { adminToken } = useSession();
-  const [customerName, setCustomerName] = useState("");
-  const [customerMobile, setCustomerMobile] = useState("");
-  const [customerAddress, setCustomerAddress] = useState("");
+  const [customerName, setCustomerName] = useState(params.name ?? "");
+  const [customerMobile, setCustomerMobile] = useState(params.mobile ?? "");
+  const [customerAddress, setCustomerAddress] = useState(params.address ?? "");
   const [remarks, setRemarks] = useState("");
   const [manualParticular, setManualParticular] = useState("");
+  const [manualQty, setManualQty] = useState("1");
+  const [manualUnit, setManualUnit] = useState<(typeof UNITS)[number]>("Pcs");
+  const [manualRate, setManualRate] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
-  const [unit, setUnit] = useState<(typeof UNITS)[number]>("Pcs");
-  const [qty, setQty] = useState("1");
-  const [rate, setRate] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState("");
 
-  const products = useQuery({
-    queryKey: ["admin-order-products", query],
-    enabled: Boolean(adminToken),
-    queryFn: () => api<ProductList>(`/api/v1/products?limit=12${query ? `&q=${encodeURIComponent(query)}` : ""}`),
-  });
+  const total = useMemo(() => lines.reduce((sum, line) => sum + lineAmount(line), 0), [lines]);
 
-  const summary = useMemo(() => `${lines.length} line(s)`, [lines.length]);
+  if (!adminToken) return <Message text="Sign in as an admin to continue." />;
 
-  if (!adminToken) return <Message text="Admin OTP session required." />;
+  function updateLine(index: number, patch: Partial<Line>) {
+    setLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+  }
 
   async function lookupCustomer() {
     setBusy(true);
@@ -58,7 +73,7 @@ export default function AdminNewOrderScreen() {
         if (result.data.address) setCustomerAddress(result.data.address);
         setNotice("Customer details loaded.");
       } else {
-        setNotice("No registered customer — enter name to create with the order.");
+        setNotice("No account for that mobile. Enter a name and the order will create one.");
       }
     } catch (caught) {
       setNotice(caught instanceof ApiError ? caught.message : "Lookup failed.");
@@ -67,18 +82,22 @@ export default function AdminNewOrderScreen() {
     }
   }
 
-  function addProduct(product: { id: string; name: string; brand?: string; price?: number | null; mrp: number | null }) {
+  function addProduct(pick: OrderProductPick) {
     setLines((prev) => [
       ...prev,
       {
-        productId: product.id,
-        particular: product.brand ? `${product.brand} ${product.name}` : product.name,
-        quantity: qty || "1",
-        unit,
-        quotedRate: rate || String(product.price ?? product.mrp ?? ""),
+        key: lineKey(),
+        productId: pick.productId,
+        variantId: pick.variantId,
+        image: pick.image,
+        particular: pick.particular,
+        quantity: pick.quantity || "1",
+        unit: pick.unit,
+        quotedRate: pick.quotedRate,
         isManual: false,
       },
     ]);
+    setNotice("Added to this order. Check the photo on the line before you save.");
   }
 
   function addManual() {
@@ -86,21 +105,24 @@ export default function AdminNewOrderScreen() {
     setLines((prev) => [
       ...prev,
       {
+        key: lineKey(),
         particular: manualParticular.trim(),
-        quantity: qty || "1",
-        unit,
-        quotedRate: rate,
+        quantity: manualQty || "1",
+        unit: manualUnit,
+        quotedRate: manualRate,
         isManual: true,
       },
     ]);
     setManualParticular("");
+    setManualQty("1");
+    setManualRate("");
   }
 
   async function saveOrder() {
     setBusy(true);
     setNotice("");
     try {
-      const result = await api<{ data: { reference: string; whatsappUrl: string } }>("/api/v1/admin/sales-orders", {
+      const result = await api<{ data: { id: string; reference: string } }>("/api/v1/admin/sales-orders", {
         method: "POST",
         bearer: adminToken,
         body: JSON.stringify({
@@ -110,6 +132,8 @@ export default function AdminNewOrderScreen() {
           remarks,
           lines: lines.map((line) => ({
             productId: line.productId,
+            variantId: line.variantId,
+            image: line.image,
             particular: line.particular,
             quantity: line.quantity,
             unit: line.unit,
@@ -118,13 +142,9 @@ export default function AdminNewOrderScreen() {
           })),
         }),
       });
-      setNotice(`Saved ${result.data.reference}`);
-      if (result.data.whatsappUrl) {
-        await Linking.openURL(result.data.whatsappUrl);
-      }
+      router.replace(`/admin/orders/${result.data.id}`);
     } catch (caught) {
       setNotice(caught instanceof ApiError ? caught.message : "Order could not be saved.");
-    } finally {
       setBusy(false);
     }
   }
@@ -132,50 +152,76 @@ export default function AdminNewOrderScreen() {
   return (
     <FormScroll style={styles.screen} contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 28, gap: 12, paddingHorizontal: 16 }}>
       <Text style={styles.title}>Book order</Text>
-      <Text style={styles.sub}>{summary}</Text>
+      <Text style={styles.sub}>
+        {lines.length} {lines.length === 1 ? "line" : "lines"}
+        {total > 0 ? ` · ${formatINR(total)}` : ""}
+      </Text>
       <Field label="Customer mobile" value={customerMobile} onChangeText={setCustomerMobile} keyboardType="phone-pad" />
       <Button label="Fetch customer" variant="outline" onPress={lookupCustomer} busy={busy} />
       <Field label="Customer name" value={customerName} onChangeText={setCustomerName} />
       <Field label="Address" value={customerAddress} onChangeText={setCustomerAddress} />
       <Field label="Remarks" value={remarks} onChangeText={setRemarks} />
 
-      <Text style={styles.section}>Line defaults</Text>
-      <Field label="Qty" value={qty} onChangeText={setQty} keyboardType="decimal-pad" />
-      <Field label="Quoted rate (optional)" value={rate} onChangeText={setRate} keyboardType="decimal-pad" />
+      <OrderProductSearch onAdd={addProduct} />
+
+      <Text style={styles.section}>Or a manual line</Text>
+      <Field label="Particular" value={manualParticular} onChangeText={setManualParticular} placeholder="Unlisted item" />
+      <View style={styles.pair}>
+        <View style={styles.pairItem}>
+          <Field label="Qty" value={manualQty} onChangeText={setManualQty} keyboardType="decimal-pad" />
+        </View>
+        <View style={styles.pairItem}>
+          <Field label="Rate" value={manualRate} onChangeText={setManualRate} keyboardType="decimal-pad" placeholder="Optional" />
+        </View>
+      </View>
       <View style={styles.units}>
         {UNITS.map((item) => (
-          <Pressable key={item} style={[styles.unit, unit === item && styles.unitOn]} onPress={() => setUnit(item)}>
-            <Text style={[styles.unitText, unit === item && styles.unitTextOn]}>{item}</Text>
+          <Pressable key={item} style={[styles.unit, manualUnit === item && styles.unitOn]} onPress={() => setManualUnit(item)}>
+            <Text style={[styles.unitText, manualUnit === item && styles.unitTextOn]}>{item}</Text>
           </Pressable>
         ))}
       </View>
-
-      <Field label="Search products" value={query} onChangeText={setQuery} />
-      {products.isLoading ? <ScreenLoader /> : null}
-      {(products.data?.data ?? []).slice(0, 8).map((product) => (
-        <Pressable key={product.id} style={styles.card} onPress={() => addProduct(product)}>
-          <Text style={styles.cardTitle}>{product.name}</Text>
-          <Text style={styles.cardMeta}>Tap to add · {product.brand}</Text>
-        </Pressable>
-      ))}
-
-      <Field label="Manual particular" value={manualParticular} onChangeText={setManualParticular} />
       <Button label="Add manual line" variant="outline" onPress={addManual} />
 
+      {lines.length > 0 ? <Text style={styles.section}>On this order</Text> : null}
       {lines.map((line, index) => (
-        <View key={`${line.particular}-${index}`} style={styles.card}>
-          <Text style={styles.cardTitle}>{line.particular}</Text>
-          <Text style={styles.cardMeta}>
-            {line.quantity} {line.unit}
-            {line.quotedRate ? ` @ ₹${line.quotedRate}` : ""}
-          </Text>
+        <View key={line.key} style={styles.card}>
+          <View style={styles.lineHead}>
+            {line.image ? (
+              <Image source={{ uri: line.image }} style={styles.lineImage} contentFit="cover" />
+            ) : (
+              <View style={[styles.lineImage, styles.lineImageEmpty]}>
+                <Text style={styles.lineImageEmptyText}>{line.isManual ? "Manual" : "No photo"}</Text>
+              </View>
+            )}
+            <View style={styles.lineCopy}>
+              <Text style={styles.cardTitle}>{line.particular}</Text>
+              <Text style={styles.cardMeta}>{line.isManual ? "Manual line" : "Catalogue"}</Text>
+            </View>
+          </View>
+          <View style={styles.pair}>
+            <View style={styles.pairItem}>
+              <Field label="Qty" value={line.quantity} onChangeText={(value) => updateLine(index, { quantity: value })} keyboardType="decimal-pad" />
+            </View>
+            <View style={styles.pairItem}>
+              <Field label="Rate" value={line.quotedRate} onChangeText={(value) => updateLine(index, { quotedRate: value })} keyboardType="decimal-pad" />
+            </View>
+          </View>
+          <View style={styles.units}>
+            {UNITS.map((item) => (
+              <Pressable key={item} style={[styles.unit, line.unit === item && styles.unitOn]} onPress={() => updateLine(index, { unit: item })}>
+                <Text style={[styles.unitText, line.unit === item && styles.unitTextOn]}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.cardMeta}>{lineAmount(line) > 0 ? formatINR(lineAmount(line)) : "No amount yet"}</Text>
           <Pressable onPress={() => setLines((prev) => prev.filter((_, i) => i !== index))}>
             <Text style={styles.remove}>Remove</Text>
           </Pressable>
         </View>
       ))}
 
-      <Button label="Save order" onPress={saveOrder} busy={busy} />
+      <Button label={total > 0 ? `Save order · ${formatINR(total)}` : "Save order"} onPress={saveOrder} busy={busy} />
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
     </FormScroll>
   );
@@ -186,28 +232,21 @@ const styles = StyleSheet.create({
   title: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 24 },
   sub: { color: colors.steel, fontFamily: fonts.regular, fontSize: 14 },
   section: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 16, marginTop: 8 },
+  pair: { flexDirection: "row", gap: 10 },
+  pairItem: { flex: 1 },
   units: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  unit: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.white,
-  },
+  unit: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.white },
   unitOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   unitText: { color: colors.navy, fontFamily: fonts.medium, fontSize: 13 },
   unitTextOn: { color: colors.white },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: radius,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    gap: 4,
-  },
+  card: { backgroundColor: colors.white, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 8 },
+  lineHead: { flexDirection: "row", gap: 10, alignItems: "center" },
+  lineCopy: { flex: 1, minWidth: 0, gap: 2 },
+  lineImage: { width: 64, height: 64, borderRadius: 10, backgroundColor: colors.muted },
+  lineImageEmpty: { alignItems: "center", justifyContent: "center", padding: 4 },
+  lineImageEmptyText: { color: colors.steel, fontFamily: fonts.medium, fontSize: 10, textAlign: "center" },
   cardTitle: { color: colors.navy, fontFamily: fonts.medium, fontSize: 15 },
-  cardMeta: { color: colors.steel, fontFamily: fonts.regular, fontSize: 12 },
-  remove: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13, marginTop: 4 },
+  cardMeta: { color: colors.steel, fontFamily: fonts.regular, fontSize: 13 },
+  remove: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13 },
   notice: { color: colors.navy, fontFamily: fonts.medium, fontSize: 14 },
 });

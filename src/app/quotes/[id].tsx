@@ -101,7 +101,7 @@ export default function QuotationScreen() {
   if (quotation.isError || !quotation.data) return <Message text={quotation.error?.message || "Quotation not found."} onRetry={() => quotation.refetch()} />;
 
   const item = quotation.data.data;
-  const showRates = item.showRates ?? true;
+  const showRates = item.showRates ?? false;
   const open = item.status === "open";
   let previousDay = "";
 
