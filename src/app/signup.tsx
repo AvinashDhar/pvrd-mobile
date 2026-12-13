@@ -40,7 +40,7 @@ export default function SignupScreen() {
         body: JSON.stringify({ name, mobile, email, city, password, confirm, userType }),
       });
       if ("token" in result.data) {
-        await signIn(result.data.token);
+        await signIn(result.data.token, result.data.account?.name, result.data.account?.userType);
         await client.invalidateQueries();
         returnFromAuth();
         return;
@@ -59,7 +59,7 @@ export default function SignupScreen() {
     <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
       <AccountBenefits />
       <Text style={styles.hint}>
-        Retailer, carpenter, and contractor accounts see the discounted trade price. Carpenter and contractor accounts wait for approval. Consumer accounts can still request a quotation and discuss it with OM PVRD, and they see MRP.
+        Retailers and consumers can sign in immediately. Carpenter and contractor accounts wait for approval. Signed-in accounts can add products to the cart, request a quotation, and discuss it with OM PVRD.
       </Text>
       <Field label="Full name" value={name} onChangeText={setName} error={field === "name" ? error : undefined} />
       <Field label="Mobile" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" error={field === "mobile" ? error : undefined} />

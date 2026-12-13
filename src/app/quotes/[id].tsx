@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "@/constants/theme";
@@ -9,6 +9,7 @@ import { FormScroll } from "@/components/form-scroll";
 import { Message, ScreenLoader } from "@/components/ui";
 import { ApiError, api, type QuotationDetail } from "@/lib/api";
 import { formatINR } from "@/lib/money";
+import { formatProductDisplayName } from "@/lib/product-name";
 import { useSession } from "@/lib/session";
 
 const availability: Record<QuotationDetail["items"][number]["availability"], string> = {
@@ -50,7 +51,7 @@ export default function QuotationScreen() {
   const client = useQueryClient();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const thread = useRef<ScrollView>(null);
+  const thread = useRef<ComponentRef<typeof ScrollView>>(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
   const quotation = useQuery({
@@ -100,6 +101,7 @@ export default function QuotationScreen() {
   if (quotation.isError || !quotation.data) return <Message text={quotation.error?.message || "Quotation not found."} onRetry={() => quotation.refetch()} />;
 
   const item = quotation.data.data;
+  const showRates = item.showRates ?? true;
   const open = item.status === "open";
   let previousDay = "";
 
@@ -130,13 +132,15 @@ export default function QuotationScreen() {
           {item.status === "open" ? "Opened" : "Closed"} · {item.outcome === "pending" ? "Waiting for OM PVRD" : item.outcome === "accepted" ? "Accepted" : "Declined"}
         </Text>
         {item.items.map((line) => {
-          const option = [line.size, line.finish].filter(Boolean).join(" · ");
+          const displayName = formatProductDisplayName(line.name, line.finish, line.size);
+          const unitOrSku = line.unit?.trim() || line.sku?.trim() || "";
           return (
             <View key={line.id} style={styles.card}>
-              <Text style={styles.name}>{line.name}</Text>
-              {option ? <Text style={styles.meta}>{option}</Text> : null}
+              <Text style={styles.name}>{displayName}</Text>
               <Text style={styles.meta}>
-                {line.quantity} × {formatINR(line.unitPrice)} {line.priceLabel === "trade" ? "trade" : "MRP"}
+                {showRates && line.unitPrice != null
+                  ? `${line.quantity} × ${formatINR(line.unitPrice)}${unitOrSku ? `/${unitOrSku}` : ""}`
+                  : `Qty: ${line.quantity}${unitOrSku ? ` ${unitOrSku}` : ""}`}
                 {line.packing ? ` · ${line.packing}` : ""}
               </Text>
               <Text style={styles.availability}>{availability[line.availability]}{line.leadTime ? ` · ${line.leadTime}` : ""}</Text>

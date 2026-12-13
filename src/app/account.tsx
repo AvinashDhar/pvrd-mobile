@@ -27,16 +27,14 @@ export default function AccountScreen() {
   if (!ready || (token && account.isLoading)) return <ScreenLoader />;
 
   return (
-    <FormScroll style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 28 }]}>
+    <FormScroll style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: insets.bottom + 28 }]}>
       <Text style={styles.title}>Account</Text>
       {token && account.data ? (
         <>
           <View style={styles.card}>
             <Text style={styles.kicker}>Your benefits</Text>
             <Text style={styles.lead}>
-              {account.data.data.userType === "consumer"
-                ? "You can request a quotation and discuss it with OM PVRD. Discounted trade prices are for retailer, carpenter, and contractor accounts. This consumer account sees MRP."
-                : "You are seeing discounted trade prices. Add sizes and quantities, request a quotation, then discuss it with OM PVRD."}
+              Add sizes and quantities to your cart, request a quotation to see your applicable rates, then discuss it with OM PVRD.
             </Text>
             <Button label="Request quotation" onPress={() => router.push("/quote")} />
             <Button label="Discuss with OM PVRD" variant="outline" onPress={() => router.push("/quotes")} />
@@ -72,7 +70,12 @@ export default function AccountScreen() {
 function Profile({ account, onSaved, onSignOut }: { account: Account; onSaved: () => void; onSignOut: () => Promise<void> }) {
   const [name, setName] = useState(account.name);
   const [email, setEmail] = useState(account.email ?? "");
+  const [whatsapp, setWhatsapp] = useState(account.whatsapp ?? "");
+  const [state, setStateName] = useState(account.state ?? "");
   const [city, setCity] = useState(account.city ?? "");
+  const [pinCode, setPinCode] = useState(account.pinCode ?? "");
+  const [addressLine1, setAddressLine1] = useState(account.addressLine1 ?? "");
+  const [addressLine2, setAddressLine2] = useState(account.addressLine2 ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -87,7 +90,18 @@ function Profile({ account, onSaved, onSignOut }: { account: Account; onSaved: (
     try {
       await api("/api/v1/account", {
         method: "PATCH",
-        body: JSON.stringify({ name, email, city, password, confirm }),
+        body: JSON.stringify({
+          name,
+          email,
+          whatsapp,
+          state,
+          city,
+          pinCode,
+          addressLine1,
+          addressLine2,
+          password,
+          confirm,
+        }),
       });
       setPassword("");
       setConfirm("");
@@ -110,7 +124,12 @@ function Profile({ account, onSaved, onSignOut }: { account: Account; onSaved: (
       </Text>
       <Field label="Full name" value={name} onChangeText={setName} error={field === "name" ? error : undefined} />
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" error={field === "email" ? error : undefined} />
+      <Field label="WhatsApp number" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" />
+      <Field label="State" value={state} onChangeText={setStateName} />
       <Field label="City" value={city} onChangeText={setCity} error={field === "city" ? error : undefined} />
+      <Field label="PIN code" value={pinCode} onChangeText={setPinCode} keyboardType="number-pad" />
+      <Field label="Address line 1" value={addressLine1} onChangeText={setAddressLine1} />
+      <Field label="Address line 2" value={addressLine2} onChangeText={setAddressLine2} />
       <Text style={styles.meta}>Mobile number {account.mobile}</Text>
       <Field label="New password" value={password} onChangeText={setPassword} secureTextEntry error={field === "password" ? error : undefined} />
       <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} secureTextEntry error={field === "confirm" ? error : undefined} />

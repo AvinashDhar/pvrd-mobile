@@ -24,7 +24,7 @@ export default function CataloguesScreen() {
   return (
     <FlatList
       style={styles.screen}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + 12 }]}
+      contentContainerStyle={[styles.list, { paddingTop: 12, paddingBottom: insets.bottom + 24 }]}
       data={catalogues.data?.data ?? []}
       keyExtractor={(item) => item.id}
       refreshing={catalogues.isRefetching}

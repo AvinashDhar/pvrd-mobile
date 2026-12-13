@@ -123,6 +123,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }, [products.data, reduceMotion, resultsOpacity]);
 
   const rows = products.data?.data ?? [];
+  const showRates = products.data?.showRates ?? true;
   const total = products.data?.total ?? rows.length;
   const searching = Boolean(q) && (products.isFetching || products.isPlaceholderData);
   const status = !q
@@ -177,7 +178,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
               <Animated.View style={[styles.results, { opacity: resultsOpacity }]}>
                 <FlatList
                   data={q && !products.isError ? rows : []}
-                  keyExtractor={(item) => item.id}
+                  keyExtractor={(item, index) => (item.variantId ? `${item.id}:${item.variantId}` : `${item.id}:${index}`)}
                   keyboardShouldPersistTaps="handled"
                   contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
                   ListEmptyComponent={
@@ -189,10 +190,23 @@ export function SearchProvider({ children }: { children: ReactNode }) {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${item.name}, ${item.category}`}
-                      onPress={() => dismiss(() => router.push(`/product/${item.id}`))}
+                      onPress={() =>
+                        dismiss(() =>
+                          router.push(
+                            item.variantId
+                              ? { pathname: "/product/[id]", params: { id: item.id, variant: item.variantId } }
+                              : `/product/${item.id}`,
+                          ),
+                        )
+                      }
                       style={styles.row}
                     >
-                      <Image source={{ uri: item.image }} style={styles.thumb} contentFit="contain" recyclingKey={item.id} />
+                      <Image
+                        source={{ uri: item.image }}
+                        style={styles.thumb}
+                        contentFit="contain"
+                        recyclingKey={item.variantId ? `${item.id}:${item.variantId}` : item.id}
+                      />
                       <View style={styles.rowBody}>
                         <Text style={styles.kicker} numberOfLines={1}>
                           {item.category}
@@ -200,7 +214,17 @@ export function SearchProvider({ children }: { children: ReactNode }) {
                         <Text style={styles.name} numberOfLines={2}>
                           {item.name}
                         </Text>
-                        <Text style={styles.price}>{formatINR(typeof item.price === "number" ? item.price : item.mrp)}</Text>
+                        {(showRates && typeof item.mrp === "number") || item.outOfStock ? (
+                          <View style={styles.priceRow}>
+                            {showRates && typeof item.mrp === "number" ? (
+                              <Text style={styles.price}>
+                                {formatINR(item.mrp)}
+                                {item.sku ? `/${item.sku}` : ""}
+                              </Text>
+                            ) : null}
+                            {item.outOfStock ? <Text style={styles.stockBadge}>Out of stock</Text> : null}
+                          </View>
+                        ) : null}
                       </View>
                     </Pressable>
                   )}
@@ -267,6 +291,19 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1, gap: 2 },
   kicker: { color: colors.steel, fontFamily: fonts.medium, fontSize: 11, textTransform: "uppercase" },
   name: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 16 },
+  priceRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   price: { color: colors.navy, fontFamily: fonts.medium, fontSize: 14 },
+  stockBadge: {
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "#3D4F63",
+    color: colors.white,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    letterSpacing: 0.4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    textTransform: "uppercase",
+  },
   separator: { height: 1, marginLeft: 92, backgroundColor: colors.border },
 });

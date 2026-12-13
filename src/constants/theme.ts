@@ -17,6 +17,9 @@ export const fonts = {
   medium: "PlusJakartaSans_500Medium",
   semibold: "PlusJakartaSans_600SemiBold",
   bold: "PlusJakartaSans_700Bold",
+  /** Aliases used by newer screens */
+  heading: "PlusJakartaSans_700Bold",
+  body: "PlusJakartaSans_400Regular",
 } as const;
 
 export const radius = 14;

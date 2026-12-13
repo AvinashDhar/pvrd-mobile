@@ -15,6 +15,13 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [index, setIndex] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
+  const slidesSignature = slides.join("|");
+
+  useEffect(() => {
+    setIndex(0);
+    setViewer(null);
+    scroller.current?.scrollTo({ x: 0, animated: false });
+  }, [slidesSignature]);
   if (slides.length === 0) return null;
   const multiple = slides.length > 1;
   const current = Math.min(index, slides.length - 1);
@@ -48,7 +55,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
               onPress={() => setViewer(slide)}
               style={{ width, height: 320 }}
             >
-              <Image source={{ uri }} style={styles.hero} contentFit="contain" accessibilityLabel={slide === current ? name : undefined} />
+              <Image source={{ uri }} style={styles.hero} contentFit="cover" accessibilityLabel={slide === current ? name : undefined} />
             </Pressable>
           ))}
         </ScrollView>

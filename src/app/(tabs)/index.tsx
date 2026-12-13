@@ -1,22 +1,28 @@
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GuestOffer } from "@/components/account-benefits";
+import { AppMenu } from "@/components/app-menu";
 import { FormScroll } from "@/components/form-scroll";
 import { colors, fonts, radius } from "@/constants/theme";
 import { StudioCredit } from "@/components/studio-credit";
 import { Message, ProductGrid, ScreenLoader, SectionTitle } from "@/components/ui";
-import { api, type Banner, type Brand, type Category, type Offer, type ProductList } from "@/lib/api";
+import { api, type Banner, type Brand, type Category, type Offer, type ProductCard, type ProductList } from "@/lib/api";
 import { useSearchSheet } from "@/components/search-sheet";
 import { useSession } from "@/lib/session";
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useSession();
+  const focused = useIsFocused();
+  const { token, accountName } = useSession();
+  const firstName = accountName?.trim().split(/\s+/)[0];
   const [query, setQuery] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [headerSearch, setHeaderSearch] = useState(false);
   const { openSearch } = useSearchSheet();
   const banners = useQuery({ queryKey: ["banners"], queryFn: () => api<{ data: Banner[] }>("/api/v1/banners") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api<{ data: Category[] }>("/api/v1/categories") });
@@ -26,56 +32,62 @@ export default function HomeScreen() {
   });
   const offers = useQuery({ queryKey: ["offers"], queryFn: () => api<{ data: Offer[] }>("/api/v1/offers") });
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => api<{ data: Brand[] }>("/api/v1/brands") });
+  const mostLiked = useQuery({
+    queryKey: ["most-liked", token],
+    queryFn: () => api<{ data: ProductCard[]; showRates?: boolean; trade?: boolean }>("/api/v1/products/most-liked?limit=8"),
+  });
 
   if (products.isLoading && categories.isLoading) return <ScreenLoader />;
 
   const slides = (banners.data?.data ?? []).filter((banner) => banner.image);
   const submitSearch = () => openSearch(query.trim());
-  const stats = [
-    products.data ? { value: String(products.data.total), label: "Products" } : null,
-    categories.data ? { value: String(categories.data.data.length), label: "Categories" } : null,
-    brands.data ? { value: String(brands.data.data.length), label: "Brands" } : null,
-  ].filter((item): item is { value: string; label: string } => item !== null);
-
   return (
-    <FormScroll style={styles.screen} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
-      <View style={[styles.hero, { paddingTop: insets.top + 16 }]}>
-        {slides.length > 0 ? <BannerCarousel banners={slides} /> : <Image source={require("@/assets/images/logo.png")} style={styles.logo} contentFit="contain" />}
-        <Text style={styles.eyebrow}>Catalogue · OM PVRD</Text>
-        <Text style={styles.heroTitle}>Hardware fittings for every opening</Text>
-        <Text style={styles.heroText}>Browse the current ranges, then open a category to see products and specifications.</Text>
-        <View style={styles.searchWrap}>
+    <View style={styles.screen}>
+      <StatusBar style={focused ? "light" : "dark"} />
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open menu" onPress={() => setMenuOpen(true)} style={styles.iconBtn}>
+          <Text style={styles.iconBtnText}>☰</Text>
+        </Pressable>
+        {headerSearch ? (
           <TextInput
+            autoFocus
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={submitSearch}
-            accessibilityLabel="Search the catalogue"
-            accessibilityHint="Opens matching products over this screen"
-            placeholder="Search name, finish, size…"
-            placeholderTextColor="rgba(255,255,255,0.6)"
+            placeholder="Search…"
+            placeholderTextColor="rgba(255,255,255,0.65)"
+            style={styles.headerSearch}
             returnKeyType="search"
-            style={styles.searchInput}
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="Search the catalogue" onPress={submitSearch} style={styles.searchButton}>
-            <Text style={styles.searchButtonText}>Search</Text>
-          </Pressable>
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate("/products")} style={styles.primaryButton}>
-          <Text style={styles.primaryButtonText}>Shop fittings</Text>
+        ) : (
+          <>
+            <Image source={require("@/assets/images/logo.png")} style={styles.headerLogo} contentFit="contain" />
+            <Text style={styles.greeting} numberOfLines={1}>
+              {token ? `Hi, ${firstName || "there"}` : "OM PVRD"}
+            </Text>
+          </>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={headerSearch ? "Close search" : "Search"}
+          onPress={() => {
+            if (headerSearch) {
+              setHeaderSearch(false);
+              return;
+            }
+            setHeaderSearch(true);
+          }}
+          style={styles.iconBtn}
+        >
+          <Text style={styles.iconBtnText}>{headerSearch ? "✕" : "⌕"}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate("/catalogues")} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Download catalogues</Text>
-        </Pressable>
-        {stats.length ? (
-          <View style={styles.stats}>
-            {stats.map((item) => (
-              <View key={item.label} style={styles.stat}>
-                <Text style={styles.statValue}>{item.value}</Text>
-                <Text style={styles.statLabel}>{item.label}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
+      </View>
+      <AppMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      <FormScroll style={styles.screen} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
+
+      <View style={styles.hero}>
+        {slides.length > 0 ? <BannerCarousel banners={slides} /> : <Image source={require("@/assets/images/logo.png")} style={styles.logo} contentFit="contain" />}
       </View>
 
       {categories.isError ? <Message text={categories.error.message} onRetry={() => categories.refetch()} /> : null}
@@ -85,26 +97,78 @@ export default function HomeScreen() {
             <GuestOffer />
           </View>
         )}
-        <SectionTitle kicker="Collections" title="Shop by category" />
+        <View style={styles.sectionHead}>
+          <SectionTitle kicker="Collections" title="Shop by category" />
+          <Pressable accessibilityRole="button" onPress={() => router.navigate("/categories")} style={styles.exploreLink}>
+            <Text style={styles.exploreLinkText}>Explore ›</Text>
+          </Pressable>
+        </View>
         <View style={styles.grid}>
           {(categories.data?.data ?? []).slice(0, 8).map((category) => (
             <Pressable
               key={category.id}
               style={styles.category}
-              onPress={() => router.navigate({ pathname: "/products", params: { category: category.slug, q: "" } })}
+              onPress={() =>
+                router.navigate({
+                  pathname: "/products",
+                  params: { category: category.slug, subcategory: "", brand: "", q: "" },
+                })
+              }
             >
               <Image source={{ uri: category.image }} style={styles.categoryImage} contentFit="cover" />
               <Text style={styles.categoryName} numberOfLines={2}>
                 {category.name}
               </Text>
-              <Text style={styles.categoryCount}>{category.products} products</Text>
+              <Text style={styles.categoryCount}>
+                {category.products} {category.products === 1 ? "product" : "products"}
+              </Text>
             </Pressable>
           ))}
         </View>
 
-        <SectionTitle kicker="Featured" title="Ready to specify" />
+        {brands.data?.data.length ? (
+          <>
+            <SectionTitle kicker="Brands" title="Search by Brands" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandRow}>
+              {brands.data.data.map((brand) => (
+                <Pressable
+                  key={brand.id}
+                  style={styles.brand}
+                  onPress={() =>
+                    router.navigate({
+                      pathname: "/products",
+                      params: { brand: brand.id || brand.name, category: "", subcategory: "", q: "" },
+                    })
+                  }
+                >
+                  <Image source={{ uri: brand.image }} style={styles.brandImage} contentFit="contain" />
+                  <Text style={styles.brandName} numberOfLines={1}>
+                    {brand.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+
+        <SectionTitle kicker="New" title="Recently Added Products" />
         {products.isError ? <Message text={products.error.message} onRetry={() => products.refetch()} /> : null}
-        <ProductGrid products={products.data?.data ?? []} />
+        <ProductGrid
+          products={products.data?.data ?? []}
+          trade={Boolean(products.data?.trade)}
+          showRates={products.data?.showRates ?? true}
+        />
+
+        {mostLiked.data?.data?.length ? (
+          <>
+            <SectionTitle kicker="Favourites" title="Most Liked" />
+            <ProductGrid
+              products={mostLiked.data.data}
+              trade={Boolean(mostLiked.data.trade)}
+              showRates={mostLiked.data.showRates ?? products.data?.showRates ?? true}
+            />
+          </>
+        ) : null}
 
         {offers.data?.data.length ? (
           <>
@@ -118,27 +182,12 @@ export default function HomeScreen() {
             ))}
           </>
         ) : null}
-
-        {brands.data?.data.length ? (
-          <>
-            <SectionTitle kicker="Brands" title="Ranges we stock" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandRow}>
-              {brands.data.data.map((brand) => (
-                <View key={brand.id} style={styles.brand}>
-                  <Image source={{ uri: brand.image }} style={styles.brandImage} contentFit="contain" />
-                  <Text style={styles.brandName} numberOfLines={1}>
-                    {brand.name}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          </>
-        ) : null}
       </View>
       <View style={styles.credit}>
         <StudioCredit />
       </View>
-    </FormScroll>
+      </FormScroll>
+    </View>
   );
 }
 
@@ -157,7 +206,7 @@ function BannerCarousel({ banners }: { banners: Banner[] }) {
       index.current = next;
       setActive(next);
       scroller.current?.scrollTo({ x: next * width, animated: true });
-    }, 5500);
+    }, 5000);
     return () => clearInterval(timer);
   }, [banners.length, width]);
 
@@ -201,54 +250,45 @@ function BannerCarousel({ banners }: { banners: Banner[] }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  hero: { backgroundColor: colors.navyDeep, paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
-  logo: { width: 148, height: 48, marginBottom: 8 },
-  carousel: { marginBottom: 8, borderRadius: 18, overflow: "hidden", backgroundColor: colors.muted },
-  eyebrow: { marginTop: 4, color: colors.lime, fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.6, textTransform: "uppercase" },
-  heroTitle: { color: colors.white, fontFamily: fonts.semibold, fontSize: 32, lineHeight: 38 },
-  heroText: { color: "rgba(255,255,255,0.82)", fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
-  searchWrap: {
-    marginTop: 8,
-    height: 48,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
-    backgroundColor: "rgba(255,255,255,0.12)",
-    justifyContent: "center",
-  },
-  searchInput: { height: 48, paddingLeft: 18, paddingRight: 96, color: colors.white, fontFamily: fonts.regular, fontSize: 16 },
-  searchButton: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    height: 36,
-    borderRadius: 999,
-    backgroundColor: colors.lime,
+  topBar: {
+    backgroundColor: colors.navyDeep,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
+    gap: 8,
   },
-  searchButtonText: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 14 },
-  primaryButton: { marginTop: 8, height: 44, borderRadius: 12, backgroundColor: colors.lime, alignItems: "center", justifyContent: "center" },
-  primaryButtonText: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 15 },
-  secondaryButton: {
-    height: 44,
+  iconBtn: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    backgroundColor: "rgba(255,255,255,0.08)",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
-  secondaryButtonText: { color: colors.white, fontFamily: fonts.semibold, fontSize: 15 },
-  stats: { marginTop: 12, flexDirection: "row", gap: 24 },
-  stat: { gap: 2 },
-  statValue: { color: colors.white, fontFamily: fonts.semibold, fontSize: 20 },
-  statLabel: { color: "rgba(255,255,255,0.65)", fontFamily: fonts.regular, fontSize: 13 },
+  iconBtnText: { color: colors.white, fontSize: 18, fontFamily: fonts.semibold },
+  headerLogo: { width: 72, height: 28 },
+  greeting: { flex: 1, color: colors.white, fontFamily: fonts.semibold, fontSize: 16 },
+  headerSearch: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    color: colors.white,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
+  hero: { backgroundColor: colors.navyDeep, paddingHorizontal: 16, paddingBottom: 16 },
+  logo: { width: 148, height: 48, marginBottom: 8 },
+  carousel: { borderRadius: 18, overflow: "hidden", backgroundColor: colors.muted },
   dots: { position: "absolute", left: 0, right: 0, bottom: 10, flexDirection: "row", justifyContent: "center", gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.75)" },
   dotActive: { width: 22, backgroundColor: colors.lime },
   pad: { paddingHorizontal: 16 },
+  sectionHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 },
+  exploreLink: { paddingBottom: 4 },
+  exploreLinkText: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 14 },
   offerWrap: { marginTop: 16 },
   credit: { paddingHorizontal: 16, paddingBottom: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -261,7 +301,16 @@ const styles = StyleSheet.create({
   offerName: { marginTop: 6, color: colors.navy, fontFamily: fonts.semibold, fontSize: 18 },
   offerScope: { marginTop: 4, color: colors.steel, fontFamily: fonts.regular, fontSize: 14 },
   brandRow: { gap: 12, paddingRight: 16 },
-  brand: { width: 120, backgroundColor: colors.card, borderRadius: radius, borderWidth: 1, borderColor: colors.border, padding: 10 },
-  brandImage: { height: 64, backgroundColor: colors.white },
-  brandName: { marginTop: 8, color: colors.navy, fontFamily: fonts.medium, fontSize: 13 },
+  brand: {
+    width: 112,
+    aspectRatio: 3 / 4,
+    backgroundColor: colors.card,
+    borderRadius: radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 10,
+    alignItems: "center",
+  },
+  brandImage: { width: "100%", aspectRatio: 1, backgroundColor: colors.white, borderRadius: 8 },
+  brandName: { marginTop: 8, color: colors.navy, fontFamily: fonts.medium, fontSize: 13, textAlign: "center" },
 });

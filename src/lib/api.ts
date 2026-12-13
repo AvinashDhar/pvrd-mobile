@@ -18,25 +18,34 @@ export function setApiToken(value: string | null) {
   token = value;
 }
 
+function localApiPort() {
+  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const match = configured?.match(/:(\d+)\s*$/);
+  return match?.[1] || "3010";
+}
+
 export function apiBaseUrl() {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/$/, "");
   if (configured && !/localhost|127\.0\.0\.1/.test(configured)) return configured;
 
+  const port = localApiPort();
   const host = Constants.expoConfig?.hostUri?.split(":")[0];
-  if (host && host !== "localhost" && host !== "127.0.0.1") return `http://${host}:3000`;
-  if (Platform.OS === "android") return "http://10.0.2.2:3000";
-  return configured || "http://127.0.0.1:3000";
+  if (host && host !== "localhost" && host !== "127.0.0.1") return `http://${host}:${port}`;
+  if (Platform.OS === "android") return `http://10.0.2.2:${port}`;
+  return configured || `http://127.0.0.1:${port}`;
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export async function api<T>(path: string, init?: RequestInit & { bearer?: string | null }): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
   if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const bearer = init?.bearer === undefined ? token : init.bearer;
+  if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
 
+  const { bearer: _ignored, ...rest } = init ?? {};
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}${path}`, { ...init, headers });
+    response = await fetch(`${apiBaseUrl()}${path}`, { ...rest, headers });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiError("The catalogue could not be reached. Check that the website is running.", 0);
@@ -47,45 +56,76 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export type PriceAudience = "guest" | "consumer" | "retailer" | "contractor";
+export type PriceLabel = "MRP" | "Trade" | "Contractor" | "Consumer";
+
 export type ProductCard = {
   id: string;
   name: string;
   brand: string;
   category: string;
   categorySlug: string;
-  mrp: number;
+  subcategory?: string;
+  subcategorySlug?: string;
+  mrp: number | null;
   image: string;
   sku: string;
-  price?: number;
+  productCode?: string;
+  variantId?: string | null;
+  price?: number | null;
+  priceLabel?: PriceLabel | null;
+  discountPercent?: number;
+  showRates?: boolean;
+  favourited?: boolean;
+  favouriteCount?: number;
+  outOfStock?: boolean;
 };
 
 export type ProductList = {
   data: ProductCard[];
+  showRates?: boolean;
   trade?: boolean;
+  audience?: PriceAudience;
   total: number;
   nextCursor: string | null;
 };
 
 export type ProductVariant = {
-  id?: string;
+  id?: string | null;
   name: string;
+  modelNumber?: string | null;
   finish: string | null;
   size: string | null;
+  sku?: string | null;
+  productCode?: string | null;
+  description?: string | null;
   image: string | null;
-  mrp: string;
+  images?: string[];
+  mrp: string | null;
+  sellingPrice?: number | null;
+  priceLabel?: PriceLabel | null;
+  discountPercent?: number;
   points: string;
   packing?: string | null;
   unit?: string | null;
   price?: string | null;
+  specs?: { key: string; label: string; value: string }[];
 };
 
 export type ProductDetail = ProductCard & {
   description: string | null;
   images: string[];
-  specs: { label: string; value: string }[];
-  displayRates: { label: string; formula: string; value: string | null }[];
+  specs: { key?: string; label: string; value: string }[];
+  displayRates?: { label: string; formula: string; value: string | null }[];
   variants: ProductVariant[];
-  related: ProductCard[];
+  related?: ProductCard[];
+  favourited?: boolean;
+  favouritedVariantIds?: string[];
+  /** Raw parent product name for composing variant titles. */
+  baseName?: string;
+  parentModelNumber?: string | null;
+  parentFinish?: string | null;
+  parentSize?: string | null;
 };
 
 export type BucketItem = {
@@ -94,18 +134,20 @@ export type BucketItem = {
   variantId: string | null;
   name: string;
   sku: string | null;
+  unit?: string | null;
   finish: string | null;
   size: string | null;
   quantity: number;
-  unitPrice: string;
+  unitPrice: string | null;
   priceLabel: "mrp" | "trade";
-  mrp: string;
-  tradePrice: string;
+  mrp: string | null;
+  tradePrice: string | null;
   image: string | null;
   available: boolean;
+  outOfStock?: boolean;
 };
 
-export type Bucket = { items: BucketItem[]; count: number; pieces: number };
+export type Bucket = { items: BucketItem[]; count: number; pieces: number; showRates?: boolean };
 
 export type QuotationSummary = {
   id: string;
@@ -126,6 +168,7 @@ export type QuotationDetail = {
   status: "open" | "closed";
   outcome: "pending" | "accepted" | "declined";
   note: string | null;
+  showRates?: boolean;
   createdAt: string | null;
   updatedAt: string | null;
   closedAt: string | null;
@@ -138,7 +181,7 @@ export type QuotationDetail = {
     unit: string | null;
     packing: string | null;
     quantity: number;
-    unitPrice: string;
+    unitPrice: string | null;
     priceLabel: string;
     availability: "unspecified" | "available" | "limited" | "unavailable";
     leadTime: string | null;
@@ -154,17 +197,30 @@ export type QuotationDetail = {
   }[];
 };
 
+export type Subcategory = {
+  id: string;
+  slug: string;
+  name: string;
+  products: number;
+  image?: string;
+  parentId?: string | null;
+  children?: Subcategory[];
+};
+
 export type Category = {
   id: string;
   slug: string;
   name: string;
   products: number;
   image: string;
+  subcategories?: Subcategory[];
+  allSubcategories?: Subcategory[];
 };
 
 export type Brand = {
   id: string;
   name: string;
+  slug?: string;
   products: number;
   categories: string[];
   image: string;
@@ -188,6 +244,36 @@ export type Offer = {
   endAt: string | null;
 };
 
+export type Notification = {
+  id: string;
+  title: string;
+  message: string;
+  image?: string | null;
+  type?: string;
+  productId?: string | null;
+  redirectUrl?: string | null;
+  read?: boolean;
+  createdAt?: string | null;
+};
+
+export type LoyaltyTransaction = {
+  id: string;
+  type: string;
+  points: number;
+  note: string | null;
+  createdAt: string;
+  expiresAt?: string | null;
+};
+
+export type LoyaltySummary = {
+  available: number;
+  redeemed: number;
+  expired?: number;
+  redeemable: number;
+  protected: number;
+  transactions: LoyaltyTransaction[];
+};
+
 export type Catalogue = {
   id: string;
   name: string;
@@ -206,6 +292,7 @@ export type Company = {
   website: string;
   address: string;
   logoUrl: string | null;
+  showRates?: boolean;
 };
 
 export type Account = {
@@ -213,9 +300,14 @@ export type Account = {
   name: string;
   email: string | null;
   mobile: string;
+  whatsapp?: string | null;
   userType: "retailer" | "contractor" | "consumer";
   role: string;
+  state?: string | null;
   city: string | null;
+  pinCode?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
   status: string;
   photoUrl: string | null;
   lastLoginAt: string | null;

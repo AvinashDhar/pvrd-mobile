@@ -2,6 +2,8 @@ import { Image } from "expo-image";
 import { Link, type Href } from "expo-router";
 import { memo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { FavouriteButton } from "@/components/favourite-button";
 import { colors, fonts, radius } from "@/constants/theme";
 import type { ProductCard } from "@/lib/api";
 import { formatINR } from "@/lib/money";
@@ -36,71 +38,139 @@ export function SectionTitle({ title, kicker }: { title: string; kicker: string 
   );
 }
 
-export function PriceBlock({ product, light = false }: { product: Pick<ProductCard, "mrp" | "price">; light?: boolean }) {
-  const trade = typeof product.price === "number";
+export function PriceBlock({
+  product,
+  light = false,
+  sku,
+  showRates = true,
+}: {
+  product: Pick<ProductCard, "mrp" | "price" | "priceLabel" | "discountPercent">;
+  light?: boolean;
+  trade?: boolean;
+  priceLabel?: string;
+  sku?: string | null;
+  showRates?: boolean;
+}) {
+  if (!showRates || typeof product.mrp !== "number") return null;
+  const skuText = sku?.trim() || "";
   return (
     <View style={styles.priceRow}>
-      <Text style={[styles.price, light && styles.lightText]}>{formatINR(trade ? product.price : product.mrp)}</Text>
-      <Text style={[styles.priceLabel, light && styles.lightMuted]}>{trade ? "Trade" : "MRP"}</Text>
-      {trade && product.mrp !== product.price ? (
-        <Text style={[styles.mrpStrike, light && styles.lightMuted]}>{formatINR(product.mrp)}</Text>
-      ) : null}
+      <Text style={[styles.price, light && styles.lightText]}>
+        {formatINR(product.mrp)}
+        {skuText ? <Text style={[styles.skuSuffix, light && styles.lightMuted]}>/{skuText}</Text> : null}
+      </Text>
     </View>
   );
 }
 
-export const ProductCardView = memo(function ProductCardView({ product, badge }: { product: ProductCard; badge?: string }) {
-  const trade = typeof product.price === "number";
-  const amount = trade ? product.price ?? product.mrp : product.mrp;
-  const struck = trade && product.mrp > amount;
-  const discount = struck && product.mrp > 0 ? Math.round((1 - amount / product.mrp) * 100) : 0;
-  const subtitle = product.sku?.trim() || product.category;
+export const ProductCardView = memo(function ProductCardView({
+  product,
+  badge,
+  showRates = true,
+  onFavouriteToggled,
+}: {
+  product: ProductCard;
+  badge?: string;
+  trade?: boolean;
+  showRates?: boolean;
+  onFavouriteToggled?: (product: ProductCard, favourited: boolean) => void;
+}) {
+  const skuText = product.sku?.trim() || "";
   const tag = product.category.replace(/[^a-zA-Z0-9]+/g, "");
+  const cardKey = `${product.id}:${product.variantId || product.sku || product.name}`;
+  const stockBadge = product.outOfStock ? "Out of stock" : badge;
+  const ratesVisible = showRates && product.showRates !== false && typeof product.mrp === "number";
+  const href: Href = product.variantId
+    ? { pathname: "/product/[id]", params: { id: product.id, variant: product.variantId } }
+    : (`/product/${product.id}` as Href);
 
   return (
-    <Link href={`/product/${product.id}` as Href} asChild>
-      <Pressable style={styles.card}>
-        <View>
-          <Image source={{ uri: product.image }} style={styles.cardImage} contentFit="contain" recyclingKey={product.id} />
-          {badge ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.cardBody}>
-          <Text style={styles.cardTitle} numberOfLines={2}>
-            {product.brand ? <Text style={styles.cardBrand}>{product.brand} </Text> : null}
-            {product.name}
-          </Text>
-          <Text style={styles.cardSubtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-          <View style={styles.cardPriceRow}>
-            {discount > 0 ? <Text style={styles.discount}>↓{discount}%</Text> : null}
-            {struck ? <Text style={styles.strike}>{formatINR(product.mrp)}</Text> : null}
-            <Text style={styles.cardPrice}>{formatINR(amount)}</Text>
-            <Text style={styles.priceKind}>{trade ? "Trade" : "MRP"}</Text>
+    <View style={styles.card}>
+      <Link href={href} asChild>
+        <Pressable style={styles.cardPress}>
+          <View>
+            <Image source={{ uri: product.image }} style={styles.cardImage} contentFit="cover" recyclingKey={cardKey} />
+            {stockBadge ? (
+              <View style={[styles.badge, product.outOfStock ? styles.stockBadge : null]}>
+                <Text style={[styles.badgeText, product.outOfStock ? styles.stockBadgeText : null]}>{stockBadge}</Text>
+              </View>
+            ) : null}
           </View>
-          {tag && product.sku?.trim() ? (
-            <Text style={styles.tag} numberOfLines={1}>
-              #{tag}
+          <View style={styles.cardBody}>
+            <Text style={styles.cardTitle} numberOfLines={2}>
+              {product.brand ? <Text style={styles.cardBrand}>{product.brand} </Text> : null}
+              {product.name}
             </Text>
-          ) : null}
-        </View>
-      </Pressable>
-    </Link>
+            <Text style={styles.cardSubtitle} numberOfLines={1}>
+              {product.category}
+            </Text>
+            {ratesVisible ? (
+              <View style={styles.cardPriceRow}>
+                <Text style={styles.cardPrice}>
+                  {formatINR(product.mrp as number)}
+                  {skuText ? <Text style={styles.cardSkuSuffix}>/{skuText}</Text> : null}
+                </Text>
+              </View>
+            ) : null}
+            <View style={styles.cardFooter}>
+              {tag && skuText ? (
+                <Text style={styles.tag} numberOfLines={1}>
+                  #{tag}
+                </Text>
+              ) : (
+                <View style={styles.tagSpacer} />
+              )}
+              <FavouriteButton
+                productId={product.id}
+                variantId={product.variantId ?? null}
+                initial={Boolean(product.favourited)}
+                compact
+                onToggled={onFavouriteToggled ? (next) => onFavouriteToggled(product, next) : undefined}
+              />
+            </View>
+          </View>
+        </Pressable>
+      </Link>
+    </View>
   );
 });
 
-export function ProductGrid({ products, badge }: { products: ProductCard[]; badge?: string }) {
+export function ProductGrid({
+  products,
+  badge,
+  trade = false,
+  showRates = true,
+  onFavouriteToggled,
+  animateRemoval = false,
+}: {
+  products: ProductCard[];
+  badge?: string;
+  trade?: boolean;
+  showRates?: boolean;
+  onFavouriteToggled?: (product: ProductCard, favourited: boolean) => void;
+  animateRemoval?: boolean;
+}) {
   return (
     <View style={styles.productGrid}>
-      {products.map((product) => (
-        <View key={product.id} style={styles.productCell}>
-          <ProductCardView product={product} badge={badge} />
-        </View>
-      ))}
+      {products.map((product) => {
+        const key = product.variantId ? `${product.id}:${product.variantId}` : product.id;
+        return (
+          <Animated.View
+            key={key}
+            layout={animateRemoval ? LinearTransition.springify().damping(18) : undefined}
+            exiting={animateRemoval ? FadeOut.duration(180) : undefined}
+            style={styles.productCell}
+          >
+            <ProductCardView
+              product={product}
+              badge={badge}
+              trade={trade}
+              showRates={showRates}
+              onFavouriteToggled={onFavouriteToggled}
+            />
+          </Animated.View>
+        );
+      })}
     </View>
   );
 }
@@ -158,20 +228,23 @@ const styles = StyleSheet.create({
   section: { marginTop: 28, marginBottom: 12 },
   kicker: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 1.4, textTransform: "uppercase" },
   sectionTitle: { marginTop: 4, color: colors.navy, fontFamily: fonts.semibold, fontSize: 24 },
-  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 8 },
-  price: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 18 },
+  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 8 },
+  price: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 22 },
+  skuSuffix: { color: colors.steel, fontFamily: fonts.regular, fontSize: 15 },
   priceLabel: { color: colors.steel, fontFamily: fonts.medium, fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase" },
   mrpStrike: { color: colors.steel, fontFamily: fonts.regular, fontSize: 13, textDecorationLine: "line-through" },
   lightText: { color: colors.white },
   lightMuted: { color: "rgba(255,255,255,0.7)" },
   card: {
     flex: 1,
+    position: "relative",
     backgroundColor: colors.white,
     borderRadius: 12,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#E6E6E6",
   },
+  cardPress: { flex: 1 },
   cardImage: { width: "100%", aspectRatio: 1, backgroundColor: "#F7F8FA" },
   badge: {
     position: "absolute",
@@ -182,7 +255,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
+  stockBadge: { backgroundColor: "#3D4F63" },
   badgeText: { color: colors.navy, fontFamily: fonts.semibold, fontSize: 10, letterSpacing: 0.4, textTransform: "uppercase" },
+  stockBadgeText: { color: colors.white },
   cardBody: { flex: 1, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 10 },
   cardTitle: { color: "#222222", fontFamily: fonts.medium, fontSize: 13, lineHeight: 17 },
   cardBrand: { color: colors.navy, fontFamily: fonts.bold },
@@ -191,8 +266,18 @@ const styles = StyleSheet.create({
   discount: { color: "#078A4C", fontFamily: fonts.semibold, fontSize: 12 },
   strike: { color: "#9AA0A6", fontFamily: fonts.regular, fontSize: 12, textDecorationLine: "line-through" },
   cardPrice: { color: "#222222", fontFamily: fonts.bold, fontSize: 15 },
+  cardSkuSuffix: { color: "#555555", fontFamily: fonts.medium, fontSize: 11 },
   priceKind: { color: "#8B93A0", fontFamily: fonts.medium, fontSize: 10, letterSpacing: 0.4, textTransform: "uppercase" },
-  tag: { marginTop: "auto", paddingTop: 4, color: "#3D4F63", fontFamily: fonts.semibold, fontSize: 12 },
+  cardFooter: {
+    marginTop: "auto",
+    paddingTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  tag: { flex: 1, minWidth: 0, color: "#3D4F63", fontFamily: fonts.semibold, fontSize: 12 },
+  tagSpacer: { flex: 1 },
   productGrid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -6 },
   productCell: { width: "50%", paddingHorizontal: 6, marginBottom: 12 },
   field: { gap: 6 },

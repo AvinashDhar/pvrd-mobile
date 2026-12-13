@@ -45,15 +45,28 @@ export default function RootLayout() {
                 headerTintColor: colors.navy,
                 headerTitleStyle: { fontFamily: fonts.semibold },
                 headerShadowVisible: false,
+                headerBackButtonDisplayMode: "minimal",
                 contentStyle: { backgroundColor: colors.background },
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="explore" options={{ title: "Explore" }} />
               <Stack.Screen name="product/[id]" options={{ title: "Product" }} />
+              <Stack.Screen name="products/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="favourites" options={{ title: "Favourites" }} />
+              <Stack.Screen name="menu/[slug]" options={{ title: "Menu" }} />
+              <Stack.Screen name="account" options={{ title: "My Profile" }} />
+              <Stack.Screen name="catalogues" options={{ title: "Catalogues" }} />
               <Stack.Screen name="quote" options={{ title: "Quotation bucket" }} />
-              <Stack.Screen name="quotes" options={{ headerShown: false }} />
+              <Stack.Screen name="quotes/index" options={{ title: "My quotations" }} />
+              <Stack.Screen name="quotes/[id]" options={{ title: "Quotation" }} />
               <Stack.Screen name="login" options={{ title: "Sign in" }} />
               <Stack.Screen name="signup" options={{ title: "Sign up" }} />
+              <Stack.Screen name="admin/index" options={{ title: "Admin" }} />
+              <Stack.Screen name="admin/customers" options={{ title: "Customers" }} />
+              <Stack.Screen name="admin/price-lists" options={{ title: "Price Lists" }} />
+              <Stack.Screen name="admin/orders/index" options={{ title: "Sales Orders" }} />
+              <Stack.Screen name="admin/orders/new" options={{ title: "Book Order" }} />
             </Stack>
           </SearchProvider>
         </SessionProvider>

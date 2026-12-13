@@ -8,6 +8,7 @@ import { FormScroll } from "@/components/form-scroll";
 import { Button, Message, ScreenLoader } from "@/components/ui";
 import { ApiError, api, type Bucket, type BucketItem } from "@/lib/api";
 import { formatINR } from "@/lib/money";
+import { formatProductDisplayName } from "@/lib/product-name";
 import { useSession } from "@/lib/session";
 
 export default function QuoteBucketScreen() {
@@ -19,7 +20,7 @@ export default function QuoteBucketScreen() {
     queryKey: ["bucket", token],
     enabled: ready && Boolean(token),
     staleTime: 0,
-    queryFn: () => api<{ data: Bucket }>("/api/v1/quotations/bucket"),
+    queryFn: () => api<{ data: Bucket; showRates?: boolean }>("/api/v1/quotations/bucket"),
   });
 
   const refresh = () => client.invalidateQueries({ queryKey: ["bucket"] });
@@ -55,6 +56,7 @@ export default function QuoteBucketScreen() {
   if (bucket.isError) return <Message text={bucket.error.message} onRetry={() => bucket.refetch()} />;
 
   const items = bucket.data?.data.items ?? [];
+  const showRates = bucket.data?.showRates ?? bucket.data?.data.showRates ?? true;
   return (
     <FormScroll style={styles.screen} contentContainerStyle={styles.content}>
       {items.length === 0 ? (
@@ -67,6 +69,7 @@ export default function QuoteBucketScreen() {
           <Line
             key={item.id}
             item={item}
+            showRates={showRates}
             busy={changeQty.isPending || remove.isPending}
             onQuantity={(quantity) => changeQty.mutate({ itemId: item.id, quantity })}
             onRemove={() => remove.mutate(item.id)}
@@ -98,16 +101,22 @@ export default function QuoteBucketScreen() {
 
 function Line({
   item,
+  showRates,
   busy,
   onQuantity,
   onRemove,
 }: {
   item: BucketItem;
+  showRates: boolean;
   busy: boolean;
   onQuantity: (quantity: number) => void;
   onRemove: () => void;
 }) {
-  const option = [item.size, item.finish].filter(Boolean).join(" · ");
+  const displayName = formatProductDisplayName(item.name, item.finish, item.size);
+  const quoted = Number(item.unitPrice || item.tradePrice || item.mrp || 0);
+  const mrp = Number(item.mrp || item.unitPrice || 0);
+  const hasDiscount = mrp > quoted;
+  const skuText = item.sku?.trim() || item.unit?.trim() || "";
   const [draft, setDraft] = useState(String(item.quantity));
 
   useEffect(() => {
@@ -134,11 +143,10 @@ function Line({
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.titleBlock}>
-          <Text style={styles.name}>{item.name}</Text>
-          {option ? <Text style={styles.meta}>{option}</Text> : null}
+          <Text style={styles.name}>{displayName}</Text>
         </View>
         <Pressable
-          accessibilityLabel={`Delete ${item.name}${option ? `, ${option}` : ""}`}
+          accessibilityLabel={`Delete ${displayName}`}
           disabled={busy}
           hitSlop={8}
           onPress={onRemove}
@@ -147,7 +155,11 @@ function Line({
           <SymbolView name={{ ios: "trash.fill", android: "delete", web: "delete" }} tintColor={colors.danger} size={22} />
         </Pressable>
       </View>
-      {!item.available ? <Text style={styles.error}>This product is no longer listed. Delete it before requesting.</Text> : null}
+      {!item.available ? (
+        <Text style={styles.error}>This product is no longer listed. Delete it before requesting.</Text>
+      ) : item.outOfStock ? (
+        <Text style={styles.error}>This product is out of stock. Delete it before requesting.</Text>
+      ) : null}
       <View style={styles.row}>
         <View style={styles.stepper}>
           <Pressable accessibilityLabel="Decrease quantity" disabled={busy || item.quantity <= 1} onPress={() => step(item.quantity - 1)} style={styles.step}>
@@ -169,12 +181,32 @@ function Line({
             <Text style={styles.stepText}>+</Text>
           </Pressable>
         </View>
-        <View style={styles.prices}>
-          <Text style={styles.price}>{formatINR(item.tradePrice || item.unitPrice)}</Text>
-          <Text style={styles.priceTag}>Trade</Text>
-          <Text style={styles.mrpPrice}>{formatINR(item.mrp || item.unitPrice)}</Text>
-          <Text style={styles.priceTag}>MRP</Text>
-        </View>
+        {showRates ? (
+          <View style={styles.prices}>
+            {hasDiscount ? (
+              <>
+                <Text style={styles.price}>
+                  {formatINR(quoted)}
+                  {skuText ? `/${skuText}` : ""}
+                </Text>
+                <Text style={styles.priceTag}>Quoted rate</Text>
+                <Text style={styles.mrpPrice}>
+                  {formatINR(mrp)}
+                  {skuText ? `/${skuText}` : ""}
+                </Text>
+                <Text style={styles.priceTag}>MRP</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.price}>
+                  {formatINR(mrp)}
+                  {skuText ? `/${skuText}` : ""}
+                </Text>
+                <Text style={styles.priceTag}>MRP</Text>
+              </>
+            )}
+          </View>
+        ) : null}
       </View>
     </View>
   );

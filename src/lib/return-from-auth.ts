@@ -22,6 +22,6 @@ export function useReturnFromAuth() {
       return;
     }
 
-    router.replace("/(tabs)/account");
+    router.replace("/account");
   };
 }

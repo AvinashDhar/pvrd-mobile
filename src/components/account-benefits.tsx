@@ -5,12 +5,12 @@ import { Button } from "@/components/ui";
 
 export const accountBenefits = [
   {
-    title: "Discounted trade price",
-    detail: "Retailer, carpenter, and contractor accounts see the dealer rate. Guests and consumer accounts see MRP.",
+    title: "Request a quotation",
+    detail: "Add the sizes and quantities you need to your cart and send the list to OM PVRD.",
   },
   {
-    title: "Request a quotation",
-    detail: "After you sign in, add the sizes and quantities you need and send the list to OM PVRD.",
+    title: "Quotation pricing in cart",
+    detail: "Applicable rates for your account appear in the cart when you request a quotation.",
   },
   {
     title: "Discuss with OM PVRD",
@@ -36,7 +36,7 @@ export function GuestOffer({ compact = false }: { compact?: boolean }) {
     return (
       <Pressable accessibilityRole="button" onPress={() => router.push("/login")} style={styles.compact}>
         <Text style={styles.compactText}>
-          Sign in for the discounted trade price, to request a quotation, and to discuss it with OM PVRD.
+          Sign in to add products to your cart, request a quotation, and discuss it with OM PVRD.
         </Text>
       </Pressable>
     );
